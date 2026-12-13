@@ -1,0 +1,2768 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Presenter Studio</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Presenter Studio
+   Structure follows the Induja workspace: a floating sidebar (brand, search, filters, the
+   slide list), a header bar, the canvas in the middle with a floating dock, and a tabbed
+   panel on the right. Every region is its own glass card, 10px apart, on a near-black field.
+   Identity is Presenter Studio's own: warm orange on neutral dark.
+
+   Tokens come in three layers — primitives (raw values), semantic (what a value is for),
+   component (what one part uses). Components read only the last two. */
+
+:root {
+  /* ── 1. Primitives ───────────────────────────────────────────── */
+  --orange-300: #FFB892;
+  --orange-400: #FF9C66;
+  --orange-500: #FF8A50;   /* brand */
+  --orange-600: #F0692C;
+  --orange-700: #C4461A;
+  --orange-ink: #1A0D06;
+
+  --gray-100: #EDEDF0;
+  --gray-400: #9A9BA6;
+  --gray-500: #6E6F79;
+  --gray-800: #141416;
+  --gray-900: #0C0C0E;
+  --gray-950: #060607;
+
+  --green-400: #6FD39B;
+  --red-400:   #FF7A7A;
+  --blue-300:  #A9B6FF;
+
+  --radius-md: 10px; --radius-lg: 14px;
+  --radius-xl: 20px; --radius-2xl: 24px; --radius-full: 999px;
+
+  --dur-fast: 150ms; --dur-base: 220ms;
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+
+  --font-ar: 'IBM Plex Sans Arabic';
+  --font-lat: 'Inter';
+
+  /* ── 2. Semantic ─────────────────────────────────────────────── */
+  --field: var(--gray-950);
+  --glow-a: rgba(255, 138, 80, .30);
+  --glow-b: rgba(196, 70, 26, .26);
+
+  --surface-glass: linear-gradient(180deg, rgba(255,255,255,.058), rgba(255,255,255,.024));
+  --surface-raised: rgba(255,255,255,.045);
+  --surface-hover:  rgba(255,255,255,.085);
+  --surface-sunken: rgba(0,0,0,.30);
+  --surface-popover: rgba(24, 22, 22, .94);
+
+  --border:        rgba(255,255,255,.085);
+  --border-strong: rgba(255,255,255,.15);
+
+  --text:        var(--gray-100);
+  --text-muted:  var(--gray-400);
+  --text-faint:  var(--gray-500);
+
+  --accent:        var(--orange-500);
+  --accent-rgb:    255, 138, 80;
+  --accent-deep:   var(--orange-700);
+  --accent-text:   var(--orange-300);
+  --on-accent:     var(--orange-ink);
+
+  --success: var(--green-400); --success-rgb: 111, 211, 155;
+  --danger:  var(--red-400);   --danger-rgb: 255, 122, 122;
+  --info:    var(--blue-300);  --info-rgb: 169, 182, 255;
+
+  --ring: 0 0 0 2px var(--gray-900), 0 0 0 4px rgba(var(--accent-rgb), .75);
+  --transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out),
+                color var(--dur-fast) var(--ease-out), box-shadow var(--dur-base) var(--ease-out),
+                transform var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
+
+  --font-ui:  var(--font-ar), var(--font-lat), 'Segoe UI', system-ui, Tahoma, sans-serif;
+  --font-num: var(--font-lat), var(--font-ar), system-ui, sans-serif;
+
+  /* ── 3. Component ────────────────────────────────────────────── */
+  --gap: 10px;
+  --sidebar-w: 272px;
+  --rpanel-w: 330px;
+  --header-h: 60px;
+
+  --panel-radius: var(--radius-2xl);
+  --panel-bg: var(--surface-glass);
+  --panel-border: 1px solid rgba(255,255,255,.09);
+  --panel-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 18px 50px rgba(0,0,0,.45);
+  --panel-blur: blur(22px) saturate(140%);
+
+  --btn-h: 36px;
+  --btn-radius: var(--radius-md);
+  --btn-bg: var(--surface-raised);
+  --btn-bg-hover: var(--surface-hover);
+  --btn-primary-bg: linear-gradient(135deg, var(--orange-400), var(--orange-600));
+  --btn-primary-shadow: 0 6px 20px rgba(var(--accent-rgb), .32);
+  --btn-ai-bg: linear-gradient(135deg, rgba(var(--accent-rgb), .20), rgba(196, 70, 26, .12));
+  --btn-ai-border: rgba(var(--accent-rgb), .38);
+
+  --input-bg: var(--surface-sunken);
+  --input-radius: var(--radius-md);
+
+  --canvas-bg: radial-gradient(120% 90% at 50% 35%, #151517 0%, #0b0b0c 70%);
+  --canvas-dots: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1.3px);
+
+  color-scheme: dark;
+}
+
+/* ── base ─────────────────────────────────────────────────────── */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body {
+  color: var(--text); font: 14px/1.55 var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(60% 65% at 0% 0%, var(--glow-a), transparent 72%),
+    radial-gradient(60% 65% at 100% 100%, var(--glow-b), transparent 72%),
+    var(--field);
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: none; box-shadow: var(--ring); }
+::selection { background: rgba(var(--accent-rgb), .32); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.09); border-radius: var(--radius-full); border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,.18); background-clip: content-box; }
+
+.i {
+  width: 17px; height: 17px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.grow { flex: 1; }
+.hint { font-size: 12px; color: var(--text-faint); line-height: 1.7; }
+.hint code { background: rgba(255,255,255,.07); border-radius: 5px; padding: 1px 6px; direction: ltr; display: inline-block; font-family: var(--font-num); color: var(--accent-text); }
+.hint a { color: var(--accent-text); }
+
+/* ── workspace grid ──────────────────────────────────────────────
+   Panels are placed physically (sidebar on the left, text panel on the right, as in
+   Induja); everything inside them reads right-to-left. */
+#app {
+  height: 100%; padding: var(--gap);
+  display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); gap: var(--gap);
+  direction: ltr;
+}
+#app > * { direction: rtl; }
+#main { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; min-height: 0; }
+#stage {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: minmax(0, 1fr) var(--rpanel-w); gap: var(--gap);
+  direction: ltr;
+}
+#stage > * { direction: rtl; }
+
+#sidebar, header, #rightPanel {
+  background: var(--panel-bg);
+  -webkit-backdrop-filter: var(--panel-blur); backdrop-filter: var(--panel-blur);
+  border: var(--panel-border); box-shadow: var(--panel-shadow);
+}
+
+body.sb-hidden #app { grid-template-columns: minmax(0, 1fr); }
+body.sb-hidden #sidebar { display: none; }
+body.rp-hidden #stage { grid-template-columns: minmax(0, 1fr); }
+body.rp-hidden #rightPanel { display: none; }
+#sbToggle { display: none; }
+body.sb-hidden #sbToggle { display: grid; }
+#rpToggle.on, #focusBtn.on { color: var(--accent); }
+
+/* ── buttons ──────────────────────────────────────────────────── */
+.btn {
+  height: var(--btn-h); padding: 0 14px; direction: rtl;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;
+  background: var(--btn-bg); border: 1px solid var(--border); border-radius: var(--btn-radius);
+  font-weight: 500; transition: var(--transition);
+}
+a.btn { text-decoration: none; }
+.btn:hover { background: var(--btn-bg-hover); border-color: var(--border-strong); }
+.btn:active { transform: scale(.97); }
+.btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+.btn.wide { width: 100%; }
+.btn.iconOnly { width: var(--btn-h); padding: 0; }
+
+.btn.primary {
+  background: var(--btn-primary-bg); border-color: transparent;
+  color: var(--on-accent); font-weight: 600; box-shadow: var(--btn-primary-shadow);
+}
+.btn.primary:hover { filter: brightness(1.07); box-shadow: 0 8px 26px rgba(var(--accent-rgb), .42); }
+
+/* The one action that matters most — presenting — glows a little more than any other button. */
+#presentBtn.primary { padding: 0 18px; box-shadow: 0 0 0 1px rgba(var(--accent-rgb), .45), 0 6px 22px rgba(var(--accent-rgb), .45); }
+#presentBtn.primary:hover { box-shadow: 0 0 0 1px rgba(var(--accent-rgb), .6), 0 8px 30px rgba(var(--accent-rgb), .6); }
+#presentBtn.primary .i { width: 15px; height: 15px; }
+
+/* A softer orange for a suggested next step that isn't the main action. */
+.btn.soft { background: rgba(var(--accent-rgb), .14); border-color: rgba(var(--accent-rgb), .45); color: var(--accent-text); font-weight: 600; }
+.btn.soft:hover { background: rgba(var(--accent-rgb), .22); border-color: var(--accent); color: #fff; }
+
+/* The model's actions get their own treatment: warm, tinted, clearly "AI" — not the main CTA. */
+.btn.ai { background: var(--btn-ai-bg); border-color: var(--btn-ai-border); color: var(--accent-text); }
+.btn.ai:hover { background: linear-gradient(135deg, rgba(var(--accent-rgb), .30), rgba(196,70,26,.18)); border-color: rgba(var(--accent-rgb), .6); color: #fff; }
+.btn.ai .i { color: var(--accent); }
+
+.btn.blue { background: rgba(var(--info-rgb), .14); border-color: rgba(var(--info-rgb), .4); color: var(--info); }
+.btn.blue:hover { background: rgba(var(--info-rgb), .22); }
+
+/* "Needs setting up" is a nudge: a lit dot, not a filled button. */
+.btn.needs { position: relative; }
+.btn.needs::after {
+  content: ''; position: absolute; top: 5px; right: 5px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 0 2px var(--gray-900), 0 0 10px rgba(var(--accent-rgb), .9);
+}
+
+.split { display: inline-flex; }
+.split .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.split .btn:last-child  { border-top-left-radius: 0;  border-bottom-left-radius: 0; border-left-width: 0; }
+
+.iconBtn {
+  width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  background: none; border: 1px solid transparent; border-radius: var(--btn-radius);
+  color: var(--text-muted); transition: var(--transition);
+}
+.iconBtn:hover { background: var(--surface-hover); color: var(--text); }
+
+/* ── sidebar ──────────────────────────────────────────────────── */
+#sidebar { border-radius: var(--panel-radius); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.sbHead { direction: ltr; display: flex; align-items: center; gap: 11px; padding: 16px 14px 14px 16px; }
+.logo { width: 36px; height: 36px; flex: none; border-radius: 10px; box-shadow: 0 6px 18px rgba(var(--accent-rgb), .35); }
+.brand { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.brand h1 { margin: 0; font: 600 15px/1.2 var(--font-num); letter-spacing: .1px; white-space: nowrap; }
+.brand span { font-size: 11.5px; color: var(--text-faint); margin-top: 3px; text-align: left; }
+
+.sbSearch { position: relative; margin: 0 12px 12px; }
+.sbSearch .i { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--text-faint); pointer-events: none; }
+.sbSearch input {
+  width: 100%; height: 36px; padding: 0 34px 0 32px;
+  background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  outline: none; transition: var(--transition);
+}
+.sbSearch input::placeholder { color: var(--text-faint); }
+.sbSearch input:focus { border-color: rgba(var(--accent-rgb), .55); background: rgba(0,0,0,.4); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .12); }
+.sbSearch input::-webkit-search-cancel-button { filter: grayscale(1) brightness(1.6); cursor: pointer; }
+.sbSearch kbd {
+  position: absolute; left: 9px; top: 50%; transform: translateY(-50%);
+  font: 500 10.5px var(--font-num); color: var(--text-faint);
+  border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; line-height: 16px;
+}
+.sbSearch input:focus ~ kbd, .sbSearch input:not(:placeholder-shown) ~ kbd { display: none; }
+
+.sbNav { display: flex; flex-direction: column; gap: 2px; padding: 0 8px 10px; }
+.navItem {
+  display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px;
+  background: none; border: 0; color: var(--text-muted); font-weight: 500; text-align: start;
+  transition: var(--transition);
+}
+.navItem .i { color: var(--text-faint); }
+.navItem:hover { background: rgba(255,255,255,.05); color: var(--text); }
+.navItem.active { background: linear-gradient(270deg, rgba(var(--accent-rgb), .18), rgba(var(--accent-rgb), .03)); color: #fff; }
+.navItem.active .i { color: var(--accent); }
+.navItem .cnt {
+  margin-inline-start: auto; min-width: 24px; text-align: center;
+  font: 500 11px/18px var(--font-num); color: var(--text-faint);
+  background: rgba(255,255,255,.06); padding: 0 7px; border-radius: var(--radius-full);
+}
+.navItem.active .cnt { background: rgba(var(--accent-rgb), .2); color: var(--accent-text); }
+.navItem .cnt.hot { background: rgba(var(--accent-rgb), .18); color: var(--accent-text); }
+
+.sbLabel {
+  padding: 12px 18px 8px; border-top: 1px solid var(--border);
+  font-size: 11.5px; font-weight: 600; color: var(--text-faint);
+}
+
+#strip { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 10px 10px; display: flex; flex-direction: column; gap: 4px; }
+.thumb {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%;
+  padding: 6px; background: none; border: 1px solid transparent; border-radius: var(--radius-lg);
+  text-align: start; transition: var(--transition);
+}
+.thumb:hover { background: rgba(255,255,255,.04); }
+.thumb .num {
+  flex: none; width: 20px; padding-top: 2px; text-align: center;
+  font: 600 11.5px var(--font-num); color: var(--text-faint);
+}
+.thumb .tWrap { position: relative; flex: 1; min-width: 0; }
+.thumb img {
+  display: block; width: 100%; aspect-ratio: 16/9; object-fit: contain;
+  background: #000; border-radius: 9px; border: 1px solid var(--border);
+  transition: var(--transition);
+}
+.thumb:hover img { border-color: var(--border-strong); }
+.thumb.on .num { color: var(--accent); }
+.thumb.on img { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .22); }
+.flags { position: absolute; bottom: 6px; right: 6px; display: flex; gap: 4px; }
+.flag {
+  font-size: 10px; line-height: 16px; padding: 0 6px; border-radius: var(--radius-full);
+  background: rgba(10,10,12,.72); color: var(--text-faint);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  border: 1px solid rgba(255,255,255,.08);
+}
+.flag.on { color: var(--success); border-color: rgba(var(--success-rgb), .35); }
+.flag.busy { color: var(--accent); border-color: rgba(var(--accent-rgb), .5); }
+.flag.err { color: var(--danger); border-color: rgba(var(--danger-rgb), .5); }
+.stripEmpty { padding: 22px 12px; text-align: center; color: var(--text-faint); font-size: 13px; }
+
+.sbTools { padding: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+.sbTools .hint { text-align: center; font-size: 11.5px; }
+
+/* ── header ───────────────────────────────────────────────────── */
+header {
+  position: relative; flex: none; height: var(--header-h);
+  border-radius: var(--radius-xl); padding: 0 12px;
+  display: flex; align-items: center; gap: 8px; direction: ltr;
+}
+.crumb { display: flex; align-items: center; gap: 8px; min-width: 0; direction: rtl; }
+.deckName {
+  height: 36px; padding: 0 10px; border-radius: var(--radius-md);
+  background: transparent; border: 1px solid transparent;
+  font-weight: 600; font-size: 15px; min-width: 90px; max-width: 340px;
+  field-sizing: content; transition: var(--transition);
+}
+.deckName:hover { background: rgba(255,255,255,.05); }
+.deckName:focus { outline: none; background: var(--input-bg); border-color: rgba(var(--accent-rgb), .5); }
+.deckName::placeholder { color: var(--text-faint); }
+.pill {
+  font: 500 11.5px/22px var(--font-ui); color: var(--text-muted); white-space: nowrap;
+  padding: 0 9px; border-radius: var(--radius-full); background: rgba(255,255,255,.06); direction: rtl;
+}
+.pill:empty { display: none; }
+.tools { display: flex; align-items: center; gap: 8px; }
+.vr { width: 1px; height: 24px; background: var(--border-strong); margin: 0 4px; }
+
+/* Generation progress runs along the bottom edge of the header. */
+header .progress { position: absolute; left: 18px; right: 18px; bottom: -1px; height: 2px; border-radius: 2px; overflow: hidden; pointer-events: none; }
+#bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-deep), var(--accent), var(--orange-300)); box-shadow: 0 0 12px rgba(var(--accent-rgb), .8); transition: width .35s var(--ease-out); }
+
+/* ── canvas ───────────────────────────────────────────────────── */
+#canvasWrap {
+  position: relative; min-width: 0; min-height: 0; overflow: hidden;
+  border-radius: var(--panel-radius); border: 1px solid rgba(255,255,255,.08);
+  background: var(--canvas-dots) 0 0 / 22px 22px, var(--canvas-bg);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 18px 50px rgba(0,0,0,.55);
+  display: flex; flex-direction: column;
+}
+.example {
+  position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 3;
+  max-width: calc(100% - 32px);
+  display: flex; align-items: center; gap: 9px;
+  padding: 8px 14px; border-radius: var(--radius-lg);
+  background: rgba(20, 20, 22, .78); border: 1px solid rgba(var(--accent-rgb), .3);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  color: var(--text); font-size: 13px; box-shadow: 0 8px 24px rgba(0,0,0,.35);
+}
+.example .i { color: var(--accent); }
+#stageBox { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 64px 40px 92px; }
+#big {
+  max-width: 100%; max-height: 100%; object-fit: contain; display: block;
+  background: #000; border-radius: 12px;
+  box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 80px rgba(0,0,0,.6), 0 0 120px rgba(var(--accent-rgb), .06);
+}
+
+#dock {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 3;
+  display: flex; align-items: center; gap: 2px; padding: 5px;
+  background: rgba(22, 21, 22, .8); border: 1px solid var(--border-strong); border-radius: 16px;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: 0 10px 30px rgba(0,0,0,.45);
+}
+.dockBtn {
+  width: 38px; height: 38px; display: grid; place-items: center;
+  background: none; border: 0; border-radius: 11px; color: var(--text-muted); transition: var(--transition);
+}
+.dockBtn .i { width: 19px; height: 19px; }
+.dockBtn:hover { background: rgba(255,255,255,.08); color: #fff; }
+.dockBtn:active { transform: scale(.94); }
+#slideNo { min-width: 64px; text-align: center; font: 600 13px var(--font-num); color: var(--text); font-variant-numeric: tabular-nums; direction: ltr; }
+.dockSep { width: 1px; height: 22px; background: var(--border-strong); margin: 0 4px; }
+
+/* ── right panel ──────────────────────────────────────────────── */
+#rightPanel { border-radius: var(--panel-radius); display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.rpTabs {
+  display: flex; gap: 4px; margin: 10px; padding: 4px; flex: none;
+  background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.07); border-radius: var(--radius-lg);
+}
+.rpTabs button {
+  flex: 1; height: 32px; border: 0; border-radius: var(--radius-md); background: none;
+  color: var(--text-muted); font-weight: 600; font-size: 13px; transition: var(--transition);
+}
+.rpTabs button:hover { color: var(--text); }
+.rpTabs button.active { background: rgba(255,255,255,.1); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+.rpBody { flex: 1; min-height: 0; overflow: auto; padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 14px; }
+
+.script { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 140px; }
+.scriptHead { display: flex; align-items: center; gap: 7px; }
+.scriptHead .i { width: 15px; height: 15px; color: var(--accent); }
+.scriptHead label { font-weight: 600; font-size: 13px; }
+.tag {
+  margin-inline-start: auto; font-size: 11px; line-height: 20px; padding: 0 8px;
+  border-radius: var(--radius-full); background: rgba(255,255,255,.06); color: var(--text-faint);
+}
+.script textarea {
+  flex: 1; min-height: 0; resize: none; width: 100%;
+  background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  padding: 12px 14px; font-size: 14.5px; line-height: 1.85; transition: var(--transition);
+}
+.script textarea::placeholder { color: var(--text-faint); }
+.script textarea:hover { border-color: var(--border-strong); }
+.script textarea:focus { outline: none; border-color: rgba(var(--accent-rgb), .55); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .12); background: rgba(0,0,0,.4); }
+
+#srcWrap { flex: none; }
+#srcWrap summary {
+  list-style: none; cursor: pointer; font-size: 12.5px; color: var(--text-muted);
+  display: flex; align-items: center; gap: 6px; padding: 2px 0;
+}
+#srcWrap summary::-webkit-details-marker { display: none; }
+#srcWrap summary::before { content: '‹'; display: inline-block; width: 10px; color: var(--text-faint); transition: transform var(--dur-fast) var(--ease-out); }
+#srcWrap[open] summary::before { transform: rotate(-90deg); }
+#srcWrap summary:hover { color: var(--text); }
+#srcText {
+  margin-top: 8px; padding: 10px 12px; max-height: 150px; overflow: auto;
+  font-size: 12px; line-height: 1.6; color: var(--text-muted); white-space: pre-line;
+  direction: ltr; text-align: left;
+  background: var(--input-bg); border: 1px dashed var(--border-strong); border-radius: var(--radius-md);
+}
+
+/* deck settings tab */
+.group { display: flex; flex-direction: column; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.group h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-faint); }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.hint.save { margin: 0; }
+
+.field { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.field label { font-size: 12.5px; color: var(--text-muted); font-weight: 500; }
+.field input, .field select, .field textarea {
+  width: 100%; padding: 9px 12px;
+  background: var(--input-bg); border: 1px solid var(--border); border-radius: var(--input-radius);
+  transition: var(--transition);
+}
+.field select { height: 38px; padding-block: 0; }
+.field select option { background: var(--gray-800); }
+.field textarea { resize: vertical; line-height: 1.7; }
+.field input:hover, .field select:hover, .field textarea:hover { border-color: var(--border-strong); }
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: rgba(var(--accent-rgb), .6); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .13); }
+.field ::placeholder { color: var(--text-faint); }
+
+.switch { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; color: var(--text-muted); }
+.switch input {
+  appearance: none; -webkit-appearance: none; margin: 0; flex: none; cursor: pointer; position: relative;
+  width: 36px; height: 21px; border-radius: var(--radius-full);
+  background: var(--input-bg); border: 1px solid var(--border-strong); transition: var(--transition);
+}
+.switch input::after {
+  content: ''; position: absolute; top: 2px; right: 2px; width: 15px; height: 15px; border-radius: 50%;
+  background: var(--text-muted); transition: transform var(--dur-base) var(--ease-out), background-color var(--dur-fast);
+}
+.switch input:checked { background: rgba(var(--accent-rgb), .3); border-color: var(--accent); }
+.switch input:checked::after { transform: translateX(-15px); background: var(--accent); }
+.switch:hover { color: var(--text); }
+
+/* ── toast (status line) ───────────────────────────────────────
+   Messages float up from the bottom and fade on their own; the text stays in the element. */
+#status {
+  position: fixed; left: 50%; bottom: 92px; z-index: 72;
+  transform: translate(-50%, 16px); opacity: 0; pointer-events: none;
+  max-width: min(560px, calc(100vw - 40px)); padding: 10px 16px;
+  background: var(--surface-popover); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  box-shadow: 0 14px 40px rgba(0,0,0,.5); font-size: 13.5px; line-height: 1.6;
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
+}
+#status.show { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+#status.err { border-color: rgba(var(--danger-rgb), .5); color: #ffd0d0; }
+
+/* ── overlays ─────────────────────────────────────────────────── */
+#drop {
+  position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center;
+  background: rgba(6, 6, 7, .72); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+#drop.on { display: flex; }
+.dropCard {
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 40px 64px; border-radius: var(--radius-2xl);
+  border: 2px dashed rgba(var(--accent-rgb), .7); background: rgba(var(--accent-rgb), .07);
+  font-size: 20px; font-weight: 600;
+}
+.dropCard .i { width: 34px; height: 34px; color: var(--accent); }
+
+#preview { position: fixed; inset: 0; background: #000; display: none; z-index: 60; }
+#preview.on { display: block; }
+#preview iframe { width: 100%; height: 100%; border: 0; }
+#closePrev { position: absolute; top: 14px; left: 14px; z-index: 2; }
+
+#busy {
+  position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center;
+  background: rgba(6, 6, 7, .66); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+#busy.on { display: flex; }
+#busyText {
+  display: flex; align-items: center; gap: 12px; padding: 16px 24px; font-size: 15px;
+  background: var(--surface-popover); border: 1px solid var(--border-strong); border-radius: var(--radius-lg); box-shadow: 0 18px 50px rgba(0,0,0,.5);
+}
+#busyText::before {
+  content: ''; width: 18px; height: 18px; border-radius: 50%; flex: none;
+  border: 2px solid rgba(var(--accent-rgb), .25); border-top-color: var(--accent);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ── generation settings: a popover under the header, as in Induja ── */
+#setDlg {
+  position: fixed; inset: 0; z-index: 75; display: none; direction: ltr;
+  align-items: flex-start; justify-content: flex-end; padding: calc(var(--gap) + var(--header-h) + 8px) 22px 20px;
+  background: rgba(0,0,0,.22);
+}
+#setDlg.on { display: flex; }
+#setCard {
+  direction: rtl; width: min(420px, 100%); max-height: calc(100vh - 110px); overflow: auto;
+  display: flex; flex-direction: column; gap: 14px; padding: 18px;
+  background: var(--surface-popover); border: 1px solid var(--border-strong); border-radius: 18px;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+  box-shadow: 0 24px 60px rgba(0,0,0,.55);
+  animation: popIn var(--dur-base) var(--ease-out);
+  transform-origin: top right;
+}
+@keyframes popIn { from { opacity: 0; transform: translateY(-8px) scale(.97); } to { opacity: 1; transform: none; } }
+#setCard h2 { margin: 0; font-size: 16px; font-weight: 700; }
+#setCard .fields { display: flex; flex-direction: column; gap: 14px; }
+#setCard .row { display: flex; gap: 8px; align-items: center; }
+#setCard .field input[type="password"], #setCard .field input[type="url"], #setOaModel { direction: ltr; text-align: left; font-family: var(--font-num); }
+#setCard .field .inline { display: flex; gap: 8px; align-items: center; }
+#setCard .field .inline input { flex: 1; min-width: 0; }
+.aiState {
+  font-size: 13px; line-height: 1.7; padding: 10px 12px; border-radius: var(--radius-md);
+  background: var(--input-bg); border: 1px solid var(--border); color: var(--text-muted);
+}
+.aiState.ok { color: var(--success); border-color: rgba(var(--success-rgb), .35); background: rgba(var(--success-rgb), .07); }
+.aiState.warn { color: var(--accent-text); border-color: rgba(var(--accent-rgb), .4); background: rgba(var(--accent-rgb), .08); }
+
+/* ── deck library ──────────────────────────────────────────────── */
+.libItem { width: 100%; margin-bottom: 2px; color: var(--text); background: rgba(255,255,255,.04); border: 1px solid var(--border); }
+.libItem .i { color: var(--accent); }
+.libItem:hover { background: rgba(255,255,255,.07); border-color: var(--border-strong); }
+
+#library {
+  position: fixed; inset: 0; z-index: 74; display: none; padding: 28px;
+  align-items: center; justify-content: center;
+  background: rgba(6, 6, 7, .62); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+#library.on { display: flex; }
+.libCard {
+  width: min(1180px, 100%); max-height: 100%; display: flex; flex-direction: column; gap: 14px;
+  padding: 18px 20px 20px; border-radius: var(--radius-2xl);
+  background: linear-gradient(180deg, rgba(30,28,28,.92), rgba(16,15,16,.94));
+  border: 1px solid var(--border-strong); box-shadow: 0 30px 80px rgba(0,0,0,.6);
+  animation: popIn var(--dur-base) var(--ease-out);
+}
+.libHead { display: flex; align-items: center; gap: 12px; }
+.libTitles { display: flex; align-items: center; gap: 10px; }
+.libTitles h2 { margin: 0; font-size: 19px; font-weight: 700; }
+.libSearch { margin: 0; width: 260px; }
+.libCard > .hint { margin: -6px 0 0; }
+.libGrid {
+  overflow: auto; min-height: 0; padding: 4px; margin: -4px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 14px; align-content: start;
+}
+.libEmpty { grid-column: 1 / -1; text-align: center; color: var(--text-faint); padding: 30px 0; margin: 0; }
+
+.deckCard {
+  position: relative; display: flex; flex-direction: column; min-width: 0;
+  border-radius: 18px; overflow: hidden;
+  background: var(--surface-glass); border: 1px solid var(--border);
+  transition: var(--transition);
+}
+.deckCard:hover { border-color: var(--border-strong); transform: translateY(-2px); box-shadow: 0 14px 34px rgba(0,0,0,.4); }
+.deckCard.cur { border-color: rgba(var(--accent-rgb), .6); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .14); }
+.dcOpen { all: unset; cursor: pointer; display: flex; flex-direction: column; min-width: 0; }
+.dcOpen:focus-visible { box-shadow: var(--ring); border-radius: 18px; }
+.dcThumb { position: relative; display: block; aspect-ratio: 16/9; background: #000; border-bottom: 1px solid var(--border); }
+.dcThumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.dcTag {
+  position: absolute; top: 8px; right: 8px; font-size: 11px; line-height: 20px; padding: 0 8px; border-radius: var(--radius-full);
+  background: rgba(10,10,12,.78); color: var(--text-muted); border: 1px solid rgba(255,255,255,.1);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.dcTag.on { color: var(--on-accent); background: var(--accent); border-color: transparent; font-weight: 600; }
+.dcBody { display: flex; flex-direction: column; gap: 5px; padding: 12px 14px 14px; min-width: 0; }
+.dcTitle { font-weight: 600; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dcMeta { font-size: 12px; color: var(--text-faint); }
+.dcProg { display: block; height: 4px; border-radius: 4px; background: rgba(255,255,255,.07); overflow: hidden; margin-top: 4px; }
+.dcProg span { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent-deep), var(--accent)); }
+.dcDel {
+  position: absolute; top: 6px; left: 6px; width: 30px; height: 30px;
+  background: rgba(10,10,12,.72); color: var(--text-muted); opacity: 0;
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.dcDel .i { width: 15px; height: 15px; }
+.deckCard:hover .dcDel, .dcDel:focus-visible { opacity: 1; }
+.dcDel:hover { color: var(--danger); background: rgba(30,10,10,.85); }
+.dcConfirm {
+  position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  padding: 16px; text-align: center; font-weight: 500;
+  background: rgba(14, 12, 12, .92); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+.dcConfirm div { display: flex; gap: 8px; }
+.deckCard.confirm .dcConfirm { display: flex; }
+.btn.danger { background: rgba(var(--danger-rgb), .16); border-color: rgba(var(--danger-rgb), .5); color: #ffc9c9; }
+.btn.danger:hover { background: rgba(var(--danger-rgb), .26); border-color: var(--danger); color: #fff; }
+
+.newCard {
+  align-items: center; justify-content: center; gap: 8px; min-height: 220px; padding: 20px; cursor: pointer;
+  border: 1.5px dashed rgba(var(--accent-rgb), .45); background: rgba(var(--accent-rgb), .05); color: var(--text);
+}
+.newCard .i { width: 28px; height: 28px; color: var(--accent); margin-bottom: 4px; }
+.newCard b { font-size: 15px; }
+.newCard span { font-size: 12px; color: var(--text-faint); }
+.newCard:hover { background: rgba(var(--accent-rgb), .1); border-color: var(--accent); }
+
+@media (max-width: 720px) {
+  #library { padding: 10px; }
+  .libHead { flex-wrap: wrap; }
+  .libSearch { width: 100%; order: 3; }
+  .dcDel { opacity: 1; }
+}
+
+/* ── presenter console (laptop only) ──────────────────────────── */
+#pres {
+  position: fixed; inset: 0; z-index: 80; display: grid; grid-template-rows: auto auto minmax(0, 1fr);
+  background:
+    radial-gradient(60% 60% at 0% 0%, rgba(var(--accent-rgb), .12), transparent 70%),
+    radial-gradient(60% 60% at 100% 100%, rgba(196, 70, 26, .12), transparent 70%),
+    var(--field);
+}
+#presTop {
+  margin: var(--gap) var(--gap) 0; min-height: var(--header-h); padding: 10px 14px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--panel-bg); border: var(--panel-border); box-shadow: var(--panel-shadow); border-radius: var(--radius-xl);
+  -webkit-backdrop-filter: var(--panel-blur); backdrop-filter: var(--panel-blur);
+}
+#presTop .title { font-weight: 600; }
+#presCount { font: 500 13px var(--font-num); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+#presTimer {
+  font: 600 22px var(--font-num); font-variant-numeric: tabular-nums; direction: ltr; cursor: pointer;
+  padding: 2px 10px; border-radius: var(--radius-md); transition: var(--transition);
+}
+#presTimer:hover { background: rgba(255,255,255,.06); }
+.conn {
+  display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 3px 11px;
+  border-radius: var(--radius-full); border: 1px solid var(--border); color: var(--text-muted);
+}
+.conn::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
+.conn.ok { color: var(--success); border-color: rgba(var(--success-rgb), .45); background: rgba(var(--success-rgb), .08); }
+.conn.ok::before { background: var(--success); box-shadow: 0 0 8px var(--success); }
+#presBody { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr); gap: 16px; padding: 16px 18px; min-height: 0; max-height: 62vh; }
+#presCur { max-height: 56vh; }
+.presCol { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.lbl2 { font-size: 12px; font-weight: 600; color: var(--text-faint); }
+.slideBox { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; border-radius: var(--radius-lg); border: 1px solid var(--border-strong); overflow: hidden; box-shadow: 0 18px 50px rgba(0,0,0,.5); }
+.slideBox img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.slideBox a.lk, #aud a.lk { position: absolute; display: block; border-radius: 6px; cursor: pointer; }
+.slideBox a.lk:hover { background: rgba(var(--accent-rgb), .22); }
+#presNextEnd { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--text-faint); }
+#presTexts { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 0 18px 16px; min-height: 0; }
+.ptext {
+  overflow: auto; white-space: pre-line; padding: 14px 18px; font-size: 17px; line-height: 1.85;
+  background: var(--panel-bg); border: var(--panel-border); border-radius: var(--radius-xl);
+}
+.ptext .lbl2 { color: var(--accent); margin-bottom: 6px; }
+.ptext[dir="ltr"] { text-align: left; }
+#presHelp { font-size: 12px; color: var(--text-faint); line-height: 1.8; }
+
+/* ── audience screen (projector) — plain on purpose ─────────────── */
+#aud { position: fixed; inset: 0; background: #000; z-index: 90; display: flex; align-items: center; justify-content: center; }
+#audStage { position: relative; }
+#audStage img { width: 100%; height: 100%; display: block; object-fit: contain; }
+#audWait { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; color: #c9cad2; text-align: center; padding: 24px; font-size: 20px; line-height: 1.8; }
+#audHint { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: rgba(24,22,22,.9); color: #e8e8ec; padding: 9px 18px; border-radius: var(--radius-full); font-size: 14px; border: 1px solid var(--border); transition: opacity .6s; }
+#audHint.fade { opacity: 0; }
+
+/* ── responsive ───────────────────────────────────────────────── */
+@media (max-width: 1280px) {
+  :root { --sidebar-w: 244px; --rpanel-w: 300px; }
+  #previewBtn, #downloadBtn { width: var(--btn-h); padding: 0; font-size: 0; gap: 0; }
+}
+@media (max-width: 980px) {
+  html, body { overflow: auto; }
+  #app { height: auto; min-height: 100%; grid-template-columns: 1fr; }
+  #sidebar { order: 2; max-height: 70vh; }
+  #main { order: 1; }
+  #stage { grid-template-columns: 1fr; }
+  #canvasWrap { min-height: 52vh; }
+  #rightPanel { min-height: 420px; }
+  header { height: auto; min-height: var(--header-h); flex-wrap: wrap; padding: 10px 12px; }
+  .vr { display: none; }
+  #sbToggle, #rpToggle, #sbCollapse, #focusBtn, .dockSep { display: none !important; }
+  body.sb-hidden #sidebar, body.rp-hidden #rightPanel { display: flex; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4"/><path d="m7 9 5-5 5 5"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.6v12.8a.8.8 0 0 0 1.2.7l10-6.4a.8.8 0 0 0 0-1.4l-10-6.4A.8.8 0 0 0 8 5.6z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3.5l1.8 4.9 4.9 1.8-4.9 1.8L11 16.9l-1.8-4.9-4.9-1.8 4.9-1.8z"/><path d="M18.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M20 7h-9"/><path d="M14 17H4"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m14.5 6-6 6 6 6"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+  <symbol id="i-slides" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6"/><path d="M12 16.5V20"/></symbol>
+  <symbol id="i-todo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" stroke-dasharray="3 2.6"/><path d="M12 8v4.5"/><path d="M12 16h.01"/></symbol>
+  <symbol id="i-done" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="m8.5 12.2 2.4 2.4 4.8-5.2"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></symbol>
+  <symbol id="i-focus" viewBox="0 0 24 24"><path d="M4 9V5.5A1.5 1.5 0 0 1 5.5 4H9"/><path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9"/><path d="M20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M9 20H5.5A1.5 1.5 0 0 1 4 18.5V15"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-translate" viewBox="0 0 24 24"><path d="M4 5.5h8"/><path d="M8 3.5v2"/><path d="M10.5 5.5c-.7 3.6-3 6.4-6.5 7.5"/><path d="M5.8 8.5c1 2 2.6 3.5 4.6 4.3"/><path d="m13 20 3.8-9 3.8 9"/><path d="M14.4 17h4.8"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="10.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><path d="M12 8h.01"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V5a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 5v2"/><path d="M6.5 7l.9 11.6a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+</svg>
+
+<div id="app">
+  <aside id="sidebar" aria-label="السلايدات">
+    <div class="sbHead">
+      <svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+        <defs><linearGradient id="logoG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA66E"/><stop offset="1" stop-color="#E5571F"/></linearGradient></defs>
+        <rect width="36" height="36" rx="10" fill="url(#logoG)"/>
+        <rect x="8" y="9.5" width="20" height="13.5" rx="2.5" fill="none" stroke="#1A0D06" stroke-width="2"/>
+        <path d="M16 13.4v6l5-3z" fill="#1A0D06"/>
+        <path d="M14 27.5h8M18 23v4.5" stroke="#1A0D06" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div class="brand"><h1>Presenter Studio</h1><span dir="rtl">ترجمة · شرح · عرض</span></div>
+      <button class="iconBtn" id="sbCollapse" aria-label="اخفي الشريط الجانبي" title="اخفي الشريط الجانبي"><svg class="i"><use href="#i-sidebar"/></svg></button>
+    </div>
+    <div class="sbSearch">
+      <svg class="i"><use href="#i-search"/></svg>
+      <input id="slideFilter" type="search" placeholder="دوّر في السلايدات" aria-label="دوّر في السلايدات" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+    </div>
+    <nav class="sbNav" aria-label="فلترة السلايدات">
+      <button class="navItem active" data-f="all" aria-pressed="true"><svg class="i"><use href="#i-slides"/></svg><span>كل السلايدات</span><span class="cnt" id="cntAll">0</span></button>
+      <button class="navItem" data-f="todo" aria-pressed="false"><svg class="i"><use href="#i-todo"/></svg><span>ناقصها شغل</span><span class="cnt" id="cntTodo">0</span></button>
+      <button class="navItem" data-f="done" aria-pressed="false"><svg class="i"><use href="#i-done"/></svg><span>جاهزة</span><span class="cnt" id="cntDone">0</span></button>
+    </nav>
+    <div class="sbLabel">السلايدات</div>
+    <nav id="strip" aria-label="قايمة السلايدات"></nav>
+    <div class="sbTools">
+      <button class="navItem libItem" id="libBtn" aria-haspopup="dialog" title="كل العروض اللي رفعتها"><svg class="i"><use href="#i-grid"/></svg><span>العروض</span><span class="cnt" id="libNavCnt">0</span></button>
+      <input id="fileIn" type="file" accept=".pdf,.pptx,.html,.htm" multiple hidden>
+      <button class="btn wide" id="uploadBtn"><svg class="i"><use href="#i-upload"/></svg>رفع عرض</button>
+      <span class="hint">ملف PDF أو PowerPoint، أو اسحبه على الصفحة</span>
+    </div>
+  </aside>
+
+  <div id="main">
+    <header>
+      <button class="iconBtn" id="sbToggle" aria-label="اظهر الشريط الجانبي" title="الشريط الجانبي"><svg class="i"><use href="#i-sidebar"/></svg></button>
+      <div class="crumb">
+        <input id="deckTitle" class="deckName" aria-label="اسم العرض" placeholder="اسم العرض" dir="auto" spellcheck="false">
+        <span class="pill" id="deckCount"></span>
+      </div>
+      <span class="grow"></span>
+      <div class="tools">
+        <button class="btn" id="stopGen" hidden><svg class="i"><use href="#i-stop"/></svg>إيقاف</button>
+        <div class="split">
+          <button class="btn ai" id="genAll"><svg class="i"><use href="#i-spark"/></svg>توليد الكل</button>
+          <button class="btn ai iconOnly" id="settingsBtn" aria-haspopup="dialog" aria-label="إعدادات التوليد" title="إعدادات التوليد"><svg class="i"><use href="#i-tune"/></svg></button>
+        </div>
+      </div>
+      <span class="vr" aria-hidden="true"></span>
+      <div class="tools">
+        <button class="btn" id="previewBtn"><svg class="i"><use href="#i-eye"/></svg>معاينة</button>
+        <button class="btn" id="downloadBtn"><svg class="i"><use href="#i-download"/></svg>تحميل</button>
+        <button class="btn primary" id="presentBtn"><svg class="i"><use href="#i-play"/></svg>وضع العرض</button>
+      </div>
+      <button class="iconBtn" id="rpToggle" aria-label="اظهر أو اخفي بانل النصوص" title="بانل النصوص"><svg class="i"><use href="#i-panel"/></svg></button>
+      <div class="progress" aria-hidden="true"><div id="bar"></div></div>
+    </header>
+
+    <div id="stage">
+      <section id="canvasWrap" aria-label="السلايد الحالية">
+        <div id="exampleNote" class="example"><svg class="i"><use href="#i-info"/></svg><span>ده عرض تجريبي عشان تشوف الشكل. ارفع ملفك من زرار "رفع عرض" أو اسحبه هنا.</span></div>
+        <div id="stageBox"><img id="big" alt=""></div>
+        <div id="dock">
+          <button class="dockBtn" id="prevS" aria-label="السابقة" title="السابقة (→)"><svg class="i"><use href="#i-prev"/></svg></button>
+          <span id="slideNo"></span>
+          <button class="dockBtn" id="nextS" aria-label="التالية" title="التالية (←)"><svg class="i"><use href="#i-next"/></svg></button>
+          <span class="dockSep" aria-hidden="true"></span>
+          <button class="dockBtn" id="focusBtn" aria-label="وضع التركيز: اخفي البانلز" title="وضع التركيز (F)"><svg class="i"><use href="#i-focus"/></svg></button>
+        </div>
+      </section>
+
+      <aside id="rightPanel" aria-label="نصوص السلايد">
+        <div class="rpTabs" role="tablist">
+          <button role="tab" id="slideTab" class="active" aria-selected="true" aria-controls="paneSlide">السلايد</button>
+          <button role="tab" id="deckBtn" aria-selected="false" aria-controls="paneDeck">إعدادات العرض</button>
+        </div>
+
+        <div class="rpBody" id="paneSlide" role="tabpanel" aria-labelledby="slideTab">
+          <div class="script">
+            <div class="scriptHead"><svg class="i"><use href="#i-translate"/></svg><label for="trBox">الترجمة</label><span class="tag" id="trLangTag"></span></div>
+            <textarea id="trBox" placeholder="الترجمة هتظهر هنا بعد التوليد، أو اكتبها بنفسك."></textarea>
+          </div>
+          <div class="script">
+            <div class="scriptHead"><svg class="i"><use href="#i-mic"/></svg><label for="notesBox">الشرح</label><span class="tag">للمقدم بس</span></div>
+            <textarea id="notesBox" placeholder="اللي هتقوله على السلايد دي."></textarea>
+          </div>
+          <details id="srcWrap"><summary>النص المقروء من السلايد</summary><div id="srcText"></div></details>
+          <button class="btn ai wide" id="genOne"><svg class="i"><use href="#i-spark"/></svg>توليد لهذه السلايد</button>
+        </div>
+
+        <div class="rpBody" id="paneDeck" role="tabpanel" aria-labelledby="deckBtn" hidden>
+          <section class="group">
+            <h3>اللغات</h3>
+            <div class="two">
+              <div class="field"><label for="trLang">لغة الترجمة</label>
+                <select id="trLang">
+                  <option value="Modern Standard Arabic|rtl">العربية الفصحى</option>
+                  <option value="Egyptian Arabic|rtl">العامية المصرية</option>
+                  <option value="English|ltr">English</option>
+                  <option value="French|ltr">Français</option>
+                </select></div>
+              <div class="field"><label for="notesLang">لغة الشرح</label>
+                <select id="notesLang">
+                  <option value="Egyptian Arabic|rtl">العامية المصرية</option>
+                  <option value="Modern Standard Arabic|rtl">العربية الفصحى</option>
+                  <option value="English|ltr">English</option>
+                </select></div>
+            </div>
+          </section>
+          <section class="group">
+            <h3>العرض</h3>
+            <div class="field"><label for="agendaNo">رقم سلايد الأجندة</label>
+              <input id="agendaNo" type="number" min="1" inputmode="numeric" placeholder="اختياري — مثلًا 2">
+              <span class="hint">زرار الأجندة في ملف العرض بيرجّعك للسلايد دي.</span></div>
+          </section>
+          <section class="group">
+            <h3>التوليد</h3>
+            <div class="field"><label for="context">عن الميتنج والجمهور</label>
+              <textarea id="context" rows="4" placeholder="مثال: ميتنج مع مدير التدريب في شركة ريتيل، هدفنا نتفق على برنامج تجريبي."></textarea>
+              <span class="hint">بيساعد المودل يكتب شرح أدق وأقرب للموقف.</span></div>
+            <label class="switch"><input type="checkbox" id="overwrite"><span>استبدال النصوص الموجودة لما أولّد</span></label>
+          </section>
+          <p class="hint save">آخر عرض بتشتغل عليه بيتحفظ في المتصفح ده لوحده. عشان تحتفظ بيه أو تشغّله على جهاز تاني، دوس "تحميل".</p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<div id="library" role="dialog" aria-modal="true" aria-labelledby="libTitle">
+  <div class="libCard">
+    <div class="libHead">
+      <div class="libTitles"><h2 id="libTitle">عروضك</h2><span class="pill" id="libCount"></span></div>
+      <span class="grow"></span>
+      <div class="sbSearch libSearch">
+        <svg class="i"><use href="#i-search"/></svg>
+        <input id="libFilter" type="search" placeholder="دوّر باسم العرض" aria-label="دوّر باسم العرض" autocomplete="off" spellcheck="false">
+      </div>
+      <button class="iconBtn" id="libClose" aria-label="اقفل" title="اقفل (Esc)"><svg class="i"><use href="#i-x"/></svg></button>
+    </div>
+    <p class="hint" id="libEmptyHint">كل عرض بترفعه بيتحفظ هنا لوحده في المتصفح ده، وبيفتح على آخر سلايد كنت واقف عندها.</p>
+    <div id="libGrid" class="libGrid"></div>
+  </div>
+</div>
+
+<div id="status" role="status" aria-live="polite"></div>
+<div id="drop"><div class="dropCard"><svg class="i"><use href="#i-upload"/></svg><span>سيب الملف هنا</span></div></div>
+<div id="busy" role="status"><span id="busyText">جاري التحميل…</span></div>
+
+<div id="setDlg" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div id="setCard">
+    <h2 id="setTitle">إعدادات التوليد</h2>
+    <div id="setState" class="aiState"></div>
+    <div class="fields">
+      <div class="field"><label for="setProvider">التوليد بيجي منين</label>
+        <select id="setProvider">
+          <option value="auto">تلقائي — يشوف المتاح لوحده</option>
+          <option value="openai">موديل مجاني ومفتوح المصدر</option>
+          <option value="runtime">Claude جوه claude.ai</option>
+          <option value="key">Anthropic API key من المتصفح</option>
+          <option value="proxy">سيرفر — محلي على اشتراكك، أو سيرفر شايل المفتاح</option>
+        </select></div>
+      <div class="field" id="setOaField">
+        <label for="setOaPreset">الموديل بيشتغل فين</label>
+        <select id="setOaPreset">
+          <option value="nvidia">Kimi K3.1 Pro على NVIDIA — الأقوى، مجاني بحساب مطوّر</option>
+          <option value="ollama">Ollama على جهازك — مجاني بالكامل ومن غير نت، أبطأ</option>
+          <option value="groq">Groq — مجاني بحد يومي، سريع جدًا</option>
+          <option value="openrouter">OpenRouter — الموديلات المجانية (:free)</option>
+          <option value="custom">عنوان تاني متوافق مع OpenAI</option>
+        </select>
+        <span class="hint" id="setOaHint"></span>
+      </div>
+      <div class="field" id="setOaUrlField"><label for="setOaUrl">العنوان</label>
+        <input id="setOaUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/v1"></div>
+      <div class="field" id="setOaModelField"><label for="setOaModel">اسم الموديل</label>
+        <div class="inline">
+          <input id="setOaModel" type="text" list="setOaModels" autocomplete="off" spellcheck="false" dir="ltr" placeholder="gemma4:12b">
+          <button class="btn" id="setOaList" type="button">اعرض الموديلات</button>
+        </div>
+        <datalist id="setOaModels"></datalist></div>
+      <div class="field" id="setOaKeyField"><label for="setOaKey">المفتاح المجاني</label>
+        <input id="setOaKey" type="password" autocomplete="off" spellcheck="false" placeholder="مفتاح الخدمة">
+        <span class="hint" id="setOaKeyHint"></span></div>
+      <div class="field" id="setKeyField"><label for="setKey">Anthropic API key</label>
+        <input id="setKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…">
+        <span class="hint">بيتحفظ في المتصفح ده بس، وبيتبعت لـ api.anthropic.com مباشرة. لو البرنامج هيستخدمه ناس تانية، استخدم "سيرفر خاص" بدل كده.</span></div>
+      <div class="field" id="setProxyField"><label for="setProxy">لينك السيرفر</label>
+        <div class="inline">
+          <input id="setProxy" type="url" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8899/generate">
+          <button class="btn" id="setLocal" type="button" title="http://127.0.0.1:8899/generate">السيرفر المحلي</button>
+        </div>
+        <span class="hint">السيرفر المحلي بيشتغل على اشتراك Claude بتاعك من غير أي مفتاح: شغّل <code>npm run bridge</code> في ترمنال ودوس الزرار. أي سيرفر تاني لازم ياخد POST فيه <code>{ model, prompt, image }</code> ويرجّع <code>{ translation, notes }</code> أو رد Anthropic زي ما هو.</span></div>
+      <div class="field" id="setModelField"><label for="setModel">المودل</label>
+        <select id="setModel">
+          <option value="claude-opus-5-5">Claude Opus 5.5 — أدق</option>
+          <option value="claude-sonnet-5-5">Claude Sonnet 5.5 — متوازن</option>
+          <option value="claude-haiku-5-5">Claude Haiku 5.5 — أسرع وأرخص</option>
+        </select></div>
+    </div>
+    <div class="row">
+      <button class="btn" id="setTest">اختبار الاتصال</button>
+      <span class="grow"></span>
+      <button class="btn" id="setClose">إلغاء</button>
+      <button class="btn primary" id="setSave">حفظ</button>
+    </div>
+  </div>
+</div>
+
+<div id="pres" hidden>
+  <div id="presTop">
+    <span class="title" id="presTitle"></span>
+    <span id="presCount"></span>
+    <span class="grow"></span>
+    <span class="conn" id="conn">شاشة العرض: مش متصلة</span>
+    <a class="btn blue" id="openAud" href="#" target="_blank" rel="noopener">افتح شاشة العرض</a>
+    <span id="presTimer" title="اضغط عشان يبدأ من الصفر">00:00</span>
+    <button class="btn" id="presPrev">› السابقة</button>
+    <button class="btn primary" id="presNext">التالية ‹</button>
+    <button class="btn" id="presExit">إنهاء العرض</button>
+  </div>
+  <div id="presBody">
+    <div class="presCol"><span class="lbl2">السلايد اللي على الشاشة دلوقتي</span><div class="slideBox" id="presCur"></div></div>
+    <div class="presCol">
+      <span class="lbl2">السلايد الجاية</span>
+      <div class="slideBox" id="presNextBox"><img id="presNextImg" alt=""><div id="presNextEnd">آخر سلايد</div></div>
+      <div id="presHelp">1. دوس "افتح شاشة العرض"، هتفتح صفحة جديدة فيها السلايدات بس.<br>2. اسحبها للشاشة التانية (أو Win + Shift + →) ودوس عليها مرتين عشان تبقى ملء الشاشة.<br>3. قلّب من هنا بالأسهم. الشرح والترجمة بيظهروا هنا بس.</div>
+    </div>
+  </div>
+  <div id="presTexts">
+    <div class="ptext" id="presTr"><div class="lbl2">ترجمة السلايد</div><div id="presTrText"></div></div>
+    <div class="ptext" id="presNotes"><div class="lbl2">شرح السلايد</div><div id="presNotesText"></div></div>
+  </div>
+</div>
+<div id="aud" hidden>
+  <div id="audStage"></div>
+  <div id="audWait"><b>شاشة العرض</b><span>مستنية العرض من الصفحة الأساسية…<br>لو مفيش حاجة ظهرت، دوس "وضع العرض" في Presenter Studio.</span></div>
+  <div id="audHint">دوس مرتين أو F عشان ملء الشاشة</div>
+</div>
+<div id="preview"><button class="btn" id="closePrev">إغلاق المعاينة</button><iframe id="prevFrame" title="معاينة العرض"></iframe></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+/* ===== js/core.js ===== */
+// Shared namespace: DOM helpers, the deck being edited, and the saved settings.
+// Every other module hangs off `PS` and runs after the body, so DOM lookups are safe.
+var PS = (function () {
+  var $ = function (id) { return document.getElementById(id); };
+
+  // The one deck on the workbench. Modules mutate it in place; `cur` is the selected index.
+  var state = {
+    deck: { id: '', title: '', slides: [], agenda: null, width: 1920, height: 1080 },
+    cur: 0,
+    isExample: true
+  };
+
+  // claude.ai artifact sandbox: window.claude exists, window.open and <a download> don't.
+  var isArtifact = !!(window.claude && window.claude.use);
+  var isAudience = location.hash === '#audience';
+
+  // Where the audience tab should be opened from. Inside the artifact the page can only be
+  // re-opened by its published URL; everywhere else the current URL is the right one.
+  function selfUrl() {
+    if (isArtifact && PS.ARTIFACT_URL) return PS.ARTIFACT_URL;
+    return location.href.split('#')[0];
+  }
+
+  // The status line is a toast: it shows, then fades on its own. A message that ends in "…"
+  // is still in progress, so it stays until the next one replaces it. The text is kept.
+  var statusTimer;
+  function status(msg, err) {
+    var el = $('status'); if (!el) return;
+    el.textContent = msg || ''; el.classList.toggle('err', !!err);
+    el.classList.toggle('show', !!msg);
+    clearTimeout(statusTimer);
+    if (msg && !/…$/.test(msg)) statusTimer = setTimeout(function () { el.classList.remove('show'); }, err ? 8000 : 4500);
+    if (!el.onclick) el.onclick = function () { el.classList.remove('show'); };
+  }
+  function busy(msg) {
+    var el = $('busy'); if (!el) return;
+    $('busyText').textContent = msg || ''; el.classList.toggle('on', !!msg);
+  }
+  function langOf(sel) { var v = $(sel).value.split('|'); return { name: v[0], dir: v[1] }; }
+  function escHtml(s) {
+    return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; });
+  }
+
+  // ---------- settings (localStorage; survives reloads, never leaves the browser) ----------
+  var CFG_KEY = 'presenter-studio-settings';
+  var CFG_DEFAULTS = {
+    provider: 'auto',           // auto | runtime | key | proxy | openai
+    apiKey: '',                 // Anthropic API key, used by the 'key' provider
+    model: 'claude-opus-5-5',
+    proxyUrl: '',               // an endpoint that holds the key server-side (e.g. a Supabase Edge Function)
+    oaPreset: 'nvidia',         // which preset filled the 'openai' fields: nvidia | ollama | groq | openrouter | custom
+    oaUrl: '',                  // OpenAI-compatible base URL; empty with 'ollama' means "find it on this machine"
+    oaModel: '',
+    oaKey: ''                   // key for a hosted free tier; stays in this browser
+  };
+  var cfgCache = null;
+  function cfg() {
+    if (cfgCache) return cfgCache;
+    cfgCache = {};
+    for (var k in CFG_DEFAULTS) cfgCache[k] = CFG_DEFAULTS[k];
+    try {
+      var raw = localStorage.getItem(CFG_KEY);
+      if (raw) { var o = JSON.parse(raw); for (var j in CFG_DEFAULTS) if (typeof o[j] === typeof CFG_DEFAULTS[j]) cfgCache[j] = o[j]; }
+    } catch (e) {}
+    return cfgCache;
+  }
+  function setCfg(patch) {
+    var c = cfg();
+    for (var k in patch) if (k in CFG_DEFAULTS) c[k] = patch[k];
+    try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch (e) {}
+    return c;
+  }
+
+  return {
+    ARTIFACT_URL: 'https://claude.ai/artifact/RpxpkioAJwAUAUHgnVsBRi',
+    $: $, state: state, isArtifact: isArtifact, isAudience: isAudience, selfUrl: selfUrl,
+    status: status, busy: busy, langOf: langOf, escHtml: escHtml,
+    cfg: cfg, setCfg: setCfg, CFG_DEFAULTS: CFG_DEFAULTS
+  };
+})();
+
+/* ===== js/ai.js ===== */
+// One way to ask a model for JSON, four ways to reach it:
+//   runtime — window.claude inside a claude.ai artifact (no key, no network call from us)
+//   key     — Anthropic API straight from the browser with the user's own key
+//   proxy   — an endpoint that keeps the key server-side (e.g. a Supabase Edge Function)
+//   openai  — any OpenAI-compatible endpoint: Ollama on this machine, or a free hosted tier
+// Everything above this layer just calls PS.ai.json(prompt, { image, signal }).
+PS.ai = (function () {
+  var API = 'https://api.anthropic.com/v1/messages';
+  var API_VERSION = '2023-06-01';
+  var MAX_TOKENS = 2000;
+
+  var JSON_RULE = '\n\nReply with a single JSON object and nothing else: no explanation, no markdown fence.';
+
+  function err(code, message) { var e = new Error(message || code); e.code = code; return e; }
+
+  // Pull the first balanced {...} out of a reply, so a stray "Here you go:" doesn't break us.
+  function parseJson(text) {
+    var s = String(text || '');
+    var start = s.indexOf('{');
+    if (start < 0) throw err('bad_json', 'المودل رجّع نص مش JSON');
+    var depth = 0, inStr = false, esc = false;
+    for (var i = start; i < s.length; i++) {
+      var c = s[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c.charCodeAt(0) === 92) esc = true; // backslash
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        try { return JSON.parse(s.slice(start, i + 1)); }
+        catch (e) { throw err('bad_json', 'المودل رجّع JSON ناقص'); }
+      }
+    }
+    throw err('bad_json', 'المودل رجّع JSON ناقص');
+  }
+
+  function toBase64(blob) {
+    return new Promise(function (res, rej) {
+      var r = new FileReader();
+      r.onload = function () { res(String(r.result).split(',')[1] || ''); };
+      r.onerror = function () { rej(err('image_failed', 'مقدرتش أقرأ صورة السلايد')); };
+      r.readAsDataURL(blob);
+    });
+  }
+
+  async function imageBlock(blob) {
+    return { type: 'image', source: { type: 'base64', media_type: blob.type || 'image/jpeg', data: await toBase64(blob) } };
+  }
+
+  // Map an HTTP failure onto the same error codes the artifact runtime uses.
+  async function httpError(r) {
+    var body = '';
+    try { body = (await r.text()).slice(0, 300); } catch (e) {}
+    if (r.status === 429) return err('rate_limited', 'الحد الأقصى للطلبات اتعدى');
+    if (r.status === 401 || r.status === 403) return err('not_granted', 'المفتاح مرفوض (401/403). راجع الإعدادات.');
+    return err('http_' + r.status, 'الخدمة رجّعت ' + r.status + (body ? ': ' + body : ''));
+  }
+
+  // ---------- providers ----------
+
+  function runtimeProvider(sample, canImages) {
+    return {
+      kind: 'runtime',
+      label: 'Claude جوه claude.ai',
+      images: canImages,
+      json: function (prompt, opts) {
+        var o = { modelTier: 'default', signal: opts.signal };
+        if (opts.image && canImages) o.images = [opts.image];
+        return sample.json(prompt, o);
+      }
+    };
+  }
+
+  function keyProvider(key, model) {
+    return {
+      kind: 'key',
+      label: 'Anthropic API (' + model + ')',
+      images: true,
+      json: async function (prompt, opts) {
+        var content = [];
+        if (opts.image) content.push(await imageBlock(opts.image));
+        content.push({ type: 'text', text: prompt + JSON_RULE });
+        var r = await fetch(API, {
+          method: 'POST',
+          signal: opts.signal,
+          headers: {
+            'content-type': 'application/json',
+            'x-api-key': key,
+            'anthropic-version': API_VERSION,
+            'anthropic-dangerous-direct-browser-access': 'true'
+          },
+          body: JSON.stringify({ model: model, max_tokens: MAX_TOKENS, messages: [{ role: 'user', content: content }] })
+        });
+        if (!r.ok) throw await httpError(r);
+        var data = await r.json();
+        var text = (data.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
+        return parseJson(text);
+      }
+    };
+  }
+
+  // Contract for the endpoint: POST { model, prompt, image: { media_type, data } | null }
+  // → either { translation, notes } directly, or a raw Anthropic messages response.
+  function proxyProvider(url, model) {
+    return {
+      kind: 'proxy',
+      label: 'سيرفر خاص',
+      images: true,
+      json: async function (prompt, opts) {
+        var body = { model: model, prompt: prompt + JSON_RULE };
+        if (opts.image) body.image = { media_type: opts.image.type || 'image/jpeg', data: await toBase64(opts.image) };
+        var r = await fetch(url, {
+          method: 'POST', signal: opts.signal,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        if (!r.ok) throw await httpError(r);
+        var data = await r.json();
+        if (data && Array.isArray(data.content)) {
+          var text = data.content.filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
+          return parseJson(text);
+        }
+        if (typeof data === 'string') return parseJson(data);
+        return data;
+      }
+    };
+  }
+
+  // Any OpenAI-compatible service: Ollama on this machine (open source, free, nothing leaves
+  // the laptop), or a free hosted tier such as Groq or OpenRouter. Ollama gets its native API
+  // so the context window can be widened and "thinking" turned off — both matter on a CPU.
+  var OLLAMA = 'http://127.0.0.1:11434';
+  function isOllama(url) { return /:11434(\/|$)/.test(url || ''); }
+  function oaLabel(url) {
+    if (isOllama(url)) return 'Ollama على جهازك';
+    if (/relay\/nvidia|nvidia\.com/.test(url)) return 'NVIDIA';
+    if (/groq\.com/.test(url)) return 'Groq';
+    if (/openrouter\.ai/.test(url)) return 'OpenRouter';
+    return 'خدمة متوافقة مع OpenAI';
+  }
+
+  // fetch() that turns "nothing answered" into a message that says what to do.
+  async function reach(url, init, base) {
+    try { return await fetch(url, init); }
+    catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      if (isOllama(base)) throw err('unreachable', 'مش لاقي Ollama شغال على الجهاز. افتح برنامج Ollama وجرّب تاني.');
+      if (/\/relay\//.test(base)) throw err('unreachable', 'السيرفر المحلي مش شغال. افتح ترمنال في فولدر المشروع واكتب: node server/bridge.mjs');
+      throw err('unreachable', 'مقدرتش أوصل لـ ' + (function () { try { return new URL(base).host; } catch (x) { return base; } })() + '.');
+    }
+  }
+
+  function openaiProvider(base, model, key) {
+    base = String(base).replace(/\/+$/, '');
+    var ollama = isOllama(base);
+    // What the endpoint turned out to accept; learned on the first refusal and kept.
+    var accepts = { images: true, jsonMode: true, think: true };
+
+    async function call(prompt, image, signal) {
+      var text = prompt + JSON_RULE, r;
+      if (ollama) {
+        var msg = { role: 'user', content: text };
+        if (image) msg.images = [await toBase64(image)];
+        var ob = { model: model, messages: [msg], stream: false, keep_alive: '30m', options: { num_ctx: 8192, temperature: 0.3 } };
+        if (accepts.jsonMode) ob.format = 'json';
+        if (accepts.think) ob.think = false;
+        r = await reach(base.replace(/\/v1$/, '') + '/api/chat', {
+          method: 'POST', signal: signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(ob)
+        }, base);
+        if (!r.ok) throw await httpError(r);
+        var od = await r.json();
+        return parseJson(od && od.message && od.message.content);
+      }
+      var content = [{ type: 'text', text: text }];
+      if (image) content.push({ type: 'image_url', image_url: { url: 'data:' + (image.type || 'image/jpeg') + ';base64,' + await toBase64(image) } });
+      var headers = { 'content-type': 'application/json' };
+      if (key) headers.authorization = 'Bearer ' + key;
+      var body = { model: model, temperature: 0.3, max_tokens: 8000, messages: [{ role: 'user', content: content }] };
+      if (accepts.jsonMode) body.response_format = { type: 'json_object' };
+      r = await reach(base + '/chat/completions', { method: 'POST', signal: signal, headers: headers, body: JSON.stringify(body) }, base);
+      if (!r.ok) throw await httpError(r);
+      var d = await r.json();
+      var m = d && d.choices && d.choices[0] && d.choices[0].message;
+      if (m && !m.content && (m.reasoning_content || m.reasoning)) throw err('bad_json', 'الموديل فضل يفكّر وما لحقش يكتب الرد. جرّب تاني.');
+      return parseJson(m && m.content);
+    }
+
+    var p = {
+      kind: 'openai',
+      label: oaLabel(base) + ' (' + model + ')',
+      images: true,
+      local: ollama,
+      json: async function (prompt, opts) {
+        // A 4xx usually means one optional part was refused: drop the most optional part
+        // still in play and try again, so a text-only model still gets the slide's text.
+        for (var tries = 0; ; tries++) {
+          var img = opts.image && accepts.images ? opts.image : null;
+          try { return await call(prompt, img, opts.signal); }
+          catch (e) {
+            var c = (e && e.code) || '';
+            if (tries > 3 || !/^http_4/.test(c)) throw e;
+            if (ollama && accepts.think && /think/i.test(e.message)) accepts.think = false;
+            else if (accepts.jsonMode) accepts.jsonMode = false;
+            else if (img) { accepts.images = false; p.images = false; }
+            else throw e;
+          }
+        }
+      }
+    };
+    return p;
+  }
+
+  // Auto mode looks for Ollama on this machine and picks a model that can read images.
+  var ollamaModel = null;
+  async function findOllama() {
+    if (PS.isArtifact) return null;
+    if (ollamaModel) return ollamaModel;
+    try {
+      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 1500);
+      var d = await (await fetch(OLLAMA + '/api/tags', { signal: ctl.signal })).json();
+      clearTimeout(t);
+      ollamaModel = pickModel((d.models || []).map(function (m) { return m.name; }));
+      return ollamaModel;
+    } catch (e) { return null; }
+  }
+  function pickModel(names) {
+    var vision = /vl|vision|gemma[34]|llava|minicpm-v|mistral-small3|granite.*vision|llama4/i;
+    for (var i = 0; i < names.length; i++) if (vision.test(names[i]) && !/embed/i.test(names[i])) return names[i];
+    for (var j = 0; j < names.length; j++) if (!/embed/i.test(names[j])) return names[j];
+    return null;
+  }
+
+  // The models an endpoint offers, for the settings dropdown.
+  async function listModels(base, key) {
+    base = String(base || '').replace(/\/+$/, '');
+    if (isOllama(base)) {
+      var d = await (await reach(base.replace(/\/v1$/, '') + '/api/tags', {}, base)).json();
+      return (d.models || []).map(function (m) { return m.name; });
+    }
+    var r = await reach(base + '/models', { headers: key ? { authorization: 'Bearer ' + key } : {} }, base);
+    if (!r.ok) throw await httpError(r);
+    var j = await r.json();
+    return (j.data || []).map(function (m) { return m.id; });
+  }
+
+  // ---------- resolution ----------
+
+  var runtimeP = null;
+  function loadRuntime() {
+    if (!PS.isArtifact) return Promise.resolve(null);
+    if (!runtimeP) {
+      runtimeP = window.claude.use('sample').then(async function (sample) {
+        if (!sample) return null;
+        var canImages = false;
+        try { canImages = !!(await sample.limits()).images; } catch (e) {}
+        return runtimeProvider(sample, canImages);
+      }).catch(function () { return null; });
+    }
+    return runtimeP;
+  }
+
+  // Which provider the current settings point at, and why it can't be used when it can't.
+  async function resolve() {
+    var c = PS.cfg(), want = c.provider;
+    if (want === 'runtime' || want === 'auto') {
+      var rt = await loadRuntime();
+      if (rt) return { ok: true, provider: rt };
+      if (want === 'runtime') return { ok: false, reason: 'الصفحة دي مش جوه claude.ai، فمفيش Claude جاهز. اختار طريقة تانية من الإعدادات.' };
+    }
+    if (want === 'proxy' || want === 'auto') {
+      if (c.proxyUrl) return { ok: true, provider: proxyProvider(c.proxyUrl, c.model) };
+      if (want === 'proxy') return { ok: false, reason: 'اكتب لينك السيرفر في الإعدادات.' };
+    }
+    if (want === 'key' || want === 'auto') {
+      if (c.apiKey) return { ok: true, provider: keyProvider(c.apiKey, c.model) };
+      if (want === 'key') return { ok: false, reason: 'اكتب الـAPI key في الإعدادات.' };
+    }
+    if (want === 'openai' || want === 'auto') {
+      if (c.oaUrl && /groq\.com|openrouter\.ai|nvidia/.test(c.oaUrl) && !c.oaKey) {
+        if (want === 'openai') return { ok: false, reason: 'اكتب المفتاح المجاني بتاع ' + oaLabel(c.oaUrl) + ' في الإعدادات.' };
+      } else if (/nvidia/.test(c.oaUrl) && !/^nvapi-[\w-]{20,}$/.test(c.oaKey)) {
+        // NVIDIA answers a malformed key with a JWT parsing error nobody can act on; say it plainly.
+        if (want === 'openai') return { ok: false, reason: 'ده مش شكل مفتاح NVIDIA. المفتاح الصح بيبدأ بـ nvapi- وطوله حوالي 70 حرف: انسخه كله من زرار Generate API Key.' };
+      } else if (c.oaUrl && c.oaModel) return { ok: true, provider: openaiProvider(c.oaUrl, c.oaModel, c.oaKey) };
+      if (want === 'openai' && c.oaUrl && !isOllama(c.oaUrl)) return { ok: false, reason: 'اكتب اسم الموديل في الإعدادات.' };
+      var m = await findOllama();
+      if (m) return { ok: true, provider: openaiProvider(OLLAMA, m, '') };
+      if (want === 'openai') return { ok: false, reason: 'مش لاقي Ollama شغال على الجهاز، أو مفيش عليه موديل. افتح Ollama، ولو مفيش موديل اكتب في ترمنال: ollama pull gemma4:12b' };
+    }
+    return { ok: false, reason: 'التوليد محتاج إعداد: شغّل Ollama على جهازك (مجاني)، أو حطّ مفتاح أو لينك سيرفر من زرار الإعدادات.' };
+  }
+
+  return { resolve: resolve, parseJson: parseJson, listModels: listModels, isOllama: isOllama, OLLAMA: OLLAMA };
+})();
+
+/* ===== js/settings.js ===== */
+// The settings dialog: where the translation and notes actually come from.
+// Nothing here is sent anywhere but the provider the user picks; the key stays in this browser.
+PS.settings = (function () {
+  var $ = PS.$;
+
+  // Default address of server/bridge.mjs, the local relay that runs on the Claude Code CLI.
+  var LOCAL_BRIDGE = 'http://127.0.0.1:8899/generate';
+
+  // Free and open models, ready to go. Picked from GitHub's most-starred open-source runtimes
+  // and the free tiers that serve open-weight models with image input.
+  var PRESETS = {
+    ollama: { url: 'http://127.0.0.1:11434', model: '',
+      hint: 'Ollama برنامج مفتوح المصدر (MIT) بيشغّل الموديل على جهازك: مجاني، من غير نت، ومحدش بيشوف سلايداتك. لو مفيش موديل، اكتب في ترمنال: <code>ollama pull gemma4:12b</code>' },
+    nvidia: { url: 'http://127.0.0.1:8899/relay/nvidia/v1', model: 'moonshotai/kimi-k3.1-pro',
+      hint: 'Kimi K3.1 Pro من Moonshot (2.8 تريليون باراميتر، بيقرا الصور) على سيرفرات NVIDIA — مجاني لحساب المطوّرين، بحد طلبات. NVIDIA مش بتسمح للمتصفح يكلمها مباشرة، فلازم السيرفر المحلي يبقى شغال: افتح ترمنال في فولدر المشروع واكتب <code>node server/bridge.mjs</code>',
+      keyHint: 'اعمل حساب مجاني على <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a>، افتح صفحة أي موديل ودوس "Get API Key". المفتاح بيبدأ بـ <code>nvapi-</code> وبيتحفظ في المتصفح ده بس.' },
+    groq: { url: 'https://api.groq.com/openai/v1', model: 'qwen/qwen3.8-27b',
+      hint: 'موديل Qwen مفتوح المصدر على سيرفرات Groq: سريع جدًا، ومجاني لحد 1000 طلب في اليوم.',
+      keyHint: 'خد مفتاح مجاني من <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a> — من غير فيزا. بيتحفظ في المتصفح ده بس.' },
+    openrouter: { url: 'https://openrouter.ai/api/v1', model: 'google/gemma-4-31b-it:free',
+      hint: 'الموديلات اللي آخرها <code>:free</code> مجانية، لحد 50 طلب في اليوم.',
+      keyHint: 'خد مفتاح مجاني من <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">openrouter.ai/keys</a>. بيتحفظ في المتصفح ده بس.' },
+    custom: { url: '', model: '', hint: 'أي خدمة بتقبل <code>/chat/completions</code> زي OpenAI: LM Studio، vLLM، LiteLLM، أو غيرهم.', keyHint: 'لو الخدمة محتاجة مفتاح. بيتحفظ في المتصفح ده بس.' }
+  };
+
+  function showFields() {
+    var p = $('setProvider').value, oa = p === 'openai';
+    $('setKeyField').hidden = !(p === 'key' || p === 'auto');
+    $('setProxyField').hidden = !(p === 'proxy' || p === 'auto');
+    $('setModelField').hidden = p === 'runtime' || oa;
+    var pre = $('setOaPreset').value, def = PRESETS[pre] || PRESETS.custom;
+    $('setOaField').hidden = $('setOaModelField').hidden = !oa;
+    $('setOaUrlField').hidden = !oa || pre !== 'custom';
+    $('setOaKeyField').hidden = !oa || pre === 'ollama';
+    $('setOaHint').innerHTML = def.hint || '';
+    $('setOaKeyHint').innerHTML = def.keyHint || '';
+    $('setOaModel').placeholder = pre === 'ollama' ? 'فاضي = يختار لوحده موديل بيقرا صور' : (def.model || 'اسم الموديل');
+  }
+
+  // Switching preset fills in its address and default model, unless you'd typed your own.
+  function applyPreset() {
+    var pre = $('setOaPreset').value, def = PRESETS[pre];
+    if (!def) return;
+    if (pre !== 'custom') $('setOaUrl').value = def.url;
+    var cur = $('setOaModel').value.trim(), known = Object.keys(PRESETS).some(function (k) { return PRESETS[k].model === cur; });
+    if (!cur || known) $('setOaModel').value = def.model;
+    $('setOaModels').innerHTML = '';
+  }
+
+  async function listModels() {
+    var btn = $('setOaList');
+    btn.disabled = true;
+    try {
+      var names = await PS.ai.listModels($('setOaUrl').value.trim(), $('setOaKey').value.trim());
+      if ($('setOaPreset').value === 'openrouter') names = names.filter(function (n) { return /:free$/.test(n); });
+      $('setOaModels').innerHTML = names.map(function (n) { return '<option value="' + PS.escHtml(n) + '">'; }).join('');
+      refreshState(names.length ? 'لقيت ' + names.length + ' موديل. اكتب أول حروف في خانة الموديل وهتظهرلك.' : 'مفيش موديلات.', names.length ? 'ok' : 'warn');
+      $('setOaModel').focus();
+    } catch (e) {
+      refreshState('مقدرتش أجيب الموديلات: ' + ((e && e.message) || e), 'warn');
+    } finally { btn.disabled = false; }
+  }
+
+  // NVIDIA hands the key out inside a code sample, so people paste the whole snippet. Keep just
+  // the key out of it; anything that isn't a recognisable key is kept as typed.
+  function keyFrom(v) {
+    var m = /\b(nvapi-[\w-]{20,}|gsk_\w{20,}|sk-or-[\w-]{20,})/.exec(v || '');
+    return m ? m[1] : (v || '').trim();
+  }
+
+  function fill() {
+    var c = PS.cfg();
+    $('setProvider').value = c.provider;
+    $('setKey').value = c.apiKey;
+    $('setModel').value = c.model;
+    $('setProxy').value = c.proxyUrl;
+    $('setOaPreset').value = PRESETS[c.oaPreset] ? c.oaPreset : 'nvidia';
+    $('setOaUrl').value = c.oaUrl || PRESETS[$('setOaPreset').value].url;
+    // The URL falls back to the preset's, so the model has to as well, or a hosted preset ends up
+    // with a URL and no model and quietly resolves to something else.
+    $('setOaModel').value = c.oaModel || PRESETS[$('setOaPreset').value].model;
+    $('setOaKey').value = c.oaKey;
+    showFields();
+    refreshState();
+  }
+
+  // The local bridge answers /health with its CLI and login state, which costs no model call.
+  // A hosted proxy has no such endpoint; it just fails to answer and we carry on.
+  async function probeHealth(url) {
+    try {
+      var u = new URL(url);
+      u.pathname = u.pathname.replace(/\/[^/]*$/, '/health');
+      var d = await (await fetch(u.toString())).json();
+      return (d && ('loggedIn' in d || 'cli' in d)) ? d : null;
+    } catch (e) { return null; }
+  }
+
+  // One line saying whether generation will work right now, and with what.
+  // Checks can overlap (opening the dialog, then changing a field); only the newest may write.
+  var stateSeq = 0;
+  async function refreshState(msg, kind) {
+    var el = $('setState'), seq = ++stateSeq;
+    if (msg) {
+      el.textContent = msg;
+      el.className = 'aiState' + (kind ? ' ' + kind : '');
+      return;
+    }
+    var got = await PS.ai.resolve();
+    if (seq !== stateSeq) return;
+    if (!got.ok) {
+      el.textContent = got.reason;
+      el.className = 'aiState warn';
+      return;
+    }
+    if (got.provider.kind === 'proxy') {
+      var h = await probeHealth(PS.cfg().proxyUrl);
+      if (seq !== stateSeq) return;
+      if (h && !h.ok) {
+        el.textContent = h.error || 'السيرفر شغال بس مش جاهز.';
+        el.className = 'aiState warn';
+        return;
+      }
+      if (h) {
+        el.textContent = 'السيرفر المحلي شغال — ' + h.cli + '، ومسجّل دخول. التوليد جاهز.';
+        el.className = 'aiState ok';
+        return;
+      }
+    }
+    el.textContent = 'التوليد شغال عن طريق: ' + got.provider.label + (got.provider.images ? ' — وبيشوف صور السلايدات.' : ' — بالنص بس.') +
+      (got.provider.local ? ' على الجهاز ده بياخد حوالي دقيقة في السلايد، وأول مرة أبطأ شوية.' : '');
+    el.className = 'aiState ok';
+  }
+
+  function save() {
+    PS.setCfg({
+      provider: $('setProvider').value,
+      apiKey: $('setKey').value.trim(),
+      model: $('setModel').value,
+      proxyUrl: $('setProxy').value.trim(),
+      oaPreset: $('setOaPreset').value,
+      oaUrl: $('setOaUrl').value.trim(),
+      oaModel: $('setOaModel').value.trim() || PRESETS[$('setOaPreset').value].model,
+      oaKey: keyFrom($('setOaKey').value)
+    });
+    refreshState();
+  }
+
+  async function test() {
+    save();
+    var got = await PS.ai.resolve();
+    if (!got.ok) { refreshState(got.reason, 'warn'); return; }
+    if (got.provider.kind === 'proxy') {
+      var h = await probeHealth(PS.cfg().proxyUrl);
+      if (h && !h.ok) { refreshState(h.error || 'السيرفر شغال بس مش جاهز.', 'warn'); return; }
+    }
+    refreshState(got.provider.local ? 'بجرّب الموديل على جهازك… أول مرة ممكن تاخد دقيقة لحد ما يتحمّل.'
+      : got.provider.kind === 'proxy' ? 'بجرّب التوليد… (بياخد شوية ثواني)' : 'بجرّب الاتصال…');
+    $('setTest').disabled = true;
+    try {
+      var out = await got.provider.json('Reply with this exact JSON: {"ok": true}', {});
+      if (out && out.ok) refreshState('تمام، ' + got.provider.label + ' رد. التوليد جاهز.', 'ok');
+      else refreshState('رد وصل بس شكله غريب. جرّب التوليد على سلايد واحدة وشوف.', 'warn');
+    } catch (e) {
+      refreshState('مانجحش: ' + ((e && e.message) || e), 'warn');
+    } finally {
+      $('setTest').disabled = false;
+    }
+  }
+
+  function open() { fill(); $('setDlg').classList.add('on'); $('setProvider').focus(); }
+  function close() { $('setDlg').classList.remove('on'); }
+
+  function wire() {
+    $('settingsBtn').onclick = open;
+    $('setClose').onclick = close;
+    $('setSave').onclick = function () { save(); close(); };
+    $('setTest').onclick = test;
+    $('setProvider').onchange = function () {
+      if (this.value === 'openai' && !$('setOaUrl').value) applyPreset();
+      showFields(); save();
+    };
+    $('setOaPreset').onchange = function () { applyPreset(); showFields(); save(); };
+    ['setOaUrl', 'setOaModel', 'setOaKey'].forEach(function (id) { $(id).addEventListener('change', save); });
+    $('setOaKey').addEventListener('change', function () { var k = keyFrom(this.value); if (k !== this.value) this.value = k; });
+    $('setOaList').onclick = listModels;
+    $('setLocal').onclick = function () {
+      $('setProxy').value = LOCAL_BRIDGE;
+      if ($('setProvider').value === 'key') $('setProvider').value = 'proxy';
+      showFields(); save();
+    };
+    $('setDlg').addEventListener('click', function (e) { if (e.target === this) close(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('setDlg').classList.contains('on')) close();
+    });
+    // The header button is the only hint that generation needs setting up, so label it honestly.
+    PS.ai.resolve().then(function (got) {
+      $('settingsBtn').title = got.ok ? 'التوليد: ' + got.provider.label : got.reason;
+      if (!got.ok) $('settingsBtn').classList.add('needs');
+    });
+  }
+
+  return { wire: wire, open: open, LOCAL_BRIDGE: LOCAL_BRIDGE };
+})();
+
+/* ===== js/cards.js ===== */
+// Canvas-drawn placeholder slides: the demo deck, and PPTX slides uploaded without a PDF export.
+PS.cards = (function () {
+  function wrapText(x, text, left, top, maxW, lh, maxLines) {
+    var words = String(text).split(/\s+/), line = '', y = top, n = 0;
+    for (var i = 0; i < words.length; i++) {
+      var test = line ? line + ' ' + words[i] : words[i];
+      if (x.measureText(test).width > maxW && line) {
+        x.fillText(line, left, y); y += lh; line = words[i];
+        if (++n >= maxLines - 1) { line = words.slice(i).join(' '); break; }
+      } else line = test;
+    }
+    if (line) { x.fillText(line, left, y); y += lh; }
+    return y;
+  }
+
+  function card(title, lines, bg, fg, accent) {
+    var c = document.createElement('canvas'); c.width = 1920; c.height = 1080;
+    var x = c.getContext('2d');
+    x.fillStyle = bg; x.fillRect(0, 0, 1920, 1080);
+    x.fillStyle = accent; x.fillRect(128, 128, 120, 10);
+    x.fillStyle = fg; x.font = '600 88px "IBM Plex Sans", Arial, sans-serif'; x.textBaseline = 'top';
+    wrapText(x, title, 128, 180, 1600, 100, 3);
+    x.font = '400 44px "IBM Plex Sans", Arial, sans-serif'; x.globalAlpha = 0.85;
+    var y = 520;
+    lines.forEach(function (l) { y = wrapText(x, l, 128, y, 1600, 60, 3) + 24; });
+    x.globalAlpha = 1;
+    return c.toDataURL('image/jpeg', 0.9);
+  }
+
+  function textCard(text) {
+    var lines = String(text || '').split('\n').filter(function (l) { return l.trim(); });
+    return card(lines[0] || '—', lines.slice(1, 6), '#F4F2EC', '#0E1330', '#C4461A');
+  }
+
+  return { card: card, wrapText: wrapText, textCard: textCard };
+})();
+
+/* ===== js/importers.js ===== */
+// Reading uploads: PDF (pdf.js), PowerPoint (JSZip), and an HTML file this app exported earlier.
+PS.importers = (function () {
+
+  // ---------- PDF ----------
+  // Each page becomes a 1920px-wide JPEG plus its text and its internal links,
+  // so the deck is self-contained and the links survive into the exported file.
+  async function readPdf(file, onPage) {
+    var buf = await file.arrayBuffer();
+    var doc = await pdfjsLib.getDocument({ data: buf }).promise;
+    var out = [], size = null;
+    for (var p = 1; p <= doc.numPages; p++) {
+      if (onPage) onPage(p, doc.numPages);
+      var page = await doc.getPage(p);
+      var vp1 = page.getViewport({ scale: 1 });
+      var vp = page.getViewport({ scale: 1920 / vp1.width });
+      var c = document.createElement('canvas');
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+      if (!size) size = { width: c.width, height: c.height };
+
+      var tc = await page.getTextContent(), text = '';
+      tc.items.forEach(function (it) { text += it.str + (it.hasEOL ? '\n' : ' '); });
+
+      out.push({
+        img: c.toDataURL('image/jpeg', 0.88),
+        text: text.replace(/[ \t]+\n/g, '\n').trim(),
+        links: await readLinks(doc, page, vp1),
+        tr: '', notes: ''
+      });
+      page.cleanup();
+    }
+    return { slides: out, size: size || { width: 1920, height: 1080 } };
+  }
+
+  // Link annotations → normalised 0–1 rectangles with a target slide number.
+  async function readLinks(doc, page, vp1) {
+    var links = [];
+    try {
+      var anns = await page.getAnnotations();
+      for (var a = 0; a < anns.length; a++) {
+        var an = anns[a];
+        if (an.subtype !== 'Link') continue;
+        var to = null;
+        if (an.dest) {
+          var dest = typeof an.dest === 'string' ? await doc.getDestination(an.dest) : an.dest;
+          if (dest && dest[0]) to = (typeof dest[0] === 'number') ? dest[0] + 1 : (await doc.getPageIndex(dest[0])) + 1;
+        } else if (an.url) {
+          var m = /#slide-(\d+)/.exec(an.url);
+          if (m) to = +m[1];
+        }
+        if (!to) continue;
+        var r = vp1.convertToViewportRectangle(an.rect);
+        var x1 = Math.min(r[0], r[2]), x2 = Math.max(r[0], r[2]);
+        var y1 = Math.min(r[1], r[3]), y2 = Math.max(r[1], r[3]);
+        links.push({ to: to, x: x1 / vp1.width, y: y1 / vp1.height, w: (x2 - x1) / vp1.width, h: (y2 - y1) / vp1.height });
+      }
+    } catch (e) { console.warn('links', e); }
+    return links;
+  }
+
+  // ---------- PowerPoint ----------
+  function xmlText(xml, onlyBody) {
+    var d = new DOMParser().parseFromString(xml, 'application/xml');
+    var parts = [];
+    [].slice.call(d.getElementsByTagName('p:sp')).forEach(function (sp) {
+      if (onlyBody) {
+        var ph = sp.getElementsByTagName('p:ph')[0];
+        if (!ph || ph.getAttribute('type') !== 'body') return;
+      }
+      [].slice.call(sp.getElementsByTagName('a:p')).forEach(function (p) {
+        var t = [].slice.call(p.getElementsByTagName('a:t')).map(function (n) { return n.textContent; }).join('');
+        if (t.trim()) parts.push(t);
+      });
+    });
+    return parts.join('\n');
+  }
+
+  async function readPptx(file) {
+    var zip = await JSZip.loadAsync(await file.arrayBuffer());
+    var pres = new DOMParser().parseFromString(await zip.file('ppt/presentation.xml').async('string'), 'application/xml');
+    var rels = new DOMParser().parseFromString(await zip.file('ppt/_rels/presentation.xml.rels').async('string'), 'application/xml');
+    var map = {};
+    [].slice.call(rels.getElementsByTagName('Relationship')).forEach(function (r) { map[r.getAttribute('Id')] = r.getAttribute('Target'); });
+
+    var ids = [].slice.call(pres.getElementsByTagName('p:sldId'));
+    var out = [];
+    for (var i = 0; i < ids.length; i++) {
+      var target = map[ids[i].getAttribute('r:id')];
+      if (!target) continue;
+      var path = 'ppt/' + target.replace(/^\/?ppt\//, '');
+      var sx = zip.file(path);
+      if (!sx) continue;
+      out.push({ text: xmlText(await sx.async('string'), false), notes: await readNotes(zip, path) });
+    }
+    if (!out.length) throw new Error('مفيش سلايدات في الملف');
+    return out;
+  }
+
+  // Speaker notes live in a separate part, reached through the slide's own rels file.
+  async function readNotes(zip, slidePath) {
+    var rf = zip.file(slidePath.replace(/slides\/(slide\d+\.xml)$/, 'slides/_rels/$1.rels'));
+    if (!rf) return '';
+    var rd = new DOMParser().parseFromString(await rf.async('string'), 'application/xml');
+    var nrel = [].slice.call(rd.getElementsByTagName('Relationship')).find(function (r) { return /notesSlide$/.test(r.getAttribute('Type')); });
+    if (!nrel) return '';
+    var nf = zip.file('ppt/' + nrel.getAttribute('Target').replace(/^\.\.\//, ''));
+    return nf ? xmlText(await nf.async('string'), true) : '';
+  }
+
+  // ---------- an HTML file exported by this app ----------
+  function readExportedHtml(src) {
+    var m = /<script type="application\/json" id="sc-deck">([\s\S]*?)<\/script>/.exec(src);
+    if (!m) return null;
+    return JSON.parse(m[1].replace(/<\\\//g, '</'));
+  }
+
+  return { readPdf: readPdf, readPptx: readPptx, readExportedHtml: readExportedHtml };
+})();
+
+/* ===== js/store.js ===== */
+// Every deck you upload is kept in IndexedDB as a deck of its own, so you can leave one and
+// come back to it later — on the slide you left it at. Slide images are data URLs, which is
+// why this is IndexedDB and not localStorage.
+//   deck:<id>  the full snapshot: slides plus the settings that belong to that deck
+//   library    what the library screen lists: [{id, title, count, done, cur, seen, thumb}]
+//   last       the id of the deck that was open last
+// Older builds kept a single deck under `current`; it is moved into the library on first load.
+PS.store = (function () {
+  var DB = 'presenter-studio', STORE = 'kv';
+
+  function open() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore(STORE); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function tx(mode, fn) {
+    return open().then(function (db) {
+      return new Promise(function (res, rej) {
+        var t = db.transaction(STORE, mode), out;
+        out = fn(t.objectStore(STORE));
+        t.oncomplete = function () { res(out && 'result' in out ? out.result : true); };
+        t.onerror = function () { rej(t.error); };
+      });
+    });
+  }
+  function put(key, value) { return tx('readwrite', function (s) { s.put(value, key); }); }
+  function del(key) { return tx('readwrite', function (s) { s.delete(key); }); }
+  function get(key) { return tx('readonly', function (s) { return s.get(key); }).then(function (v) { return v || null; }, function () { return null; }); }
+
+  function isDone(s) { return !!((s.tr || '').trim() && (s.notes || '').trim()); }
+
+  // What a saved deck holds: the deck plus the settings fields that belong to it.
+  function snapshot() {
+    var deck = PS.state.deck;
+    return {
+      deck: {
+        id: deck.id, title: deck.title, width: deck.width, height: deck.height,
+        slides: deck.slides.map(function (s) {
+          return { img: s.img, text: s.text, tr: s.tr, notes: s.notes, links: s.links };
+        })
+      },
+      cur: PS.state.cur,
+      title: PS.$('deckTitle').value,
+      agenda: PS.$('agendaNo').value,
+      trLang: PS.$('trLang').value,
+      notesLang: PS.$('notesLang').value,
+      context: PS.$('context').value
+    };
+  }
+
+  // Library writes go through one queue so two quick saves can't overwrite each other.
+  var queue = Promise.resolve();
+  function updateLibrary(fn) {
+    queue = queue.then(function () {
+      return get('library').then(function (lib) { lib = lib || []; fn(lib); return put('library', lib); });
+    }).catch(function () {});
+    return queue;
+  }
+  function find(lib, id) { for (var i = 0; i < lib.length; i++) if (lib[i].id === id) return lib[i]; return null; }
+
+  // A small cover image for the library, so it doesn't have to load whole decks to draw.
+  function makeThumb(src) {
+    return new Promise(function (res) {
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = 480, h = Math.round(w * img.naturalHeight / img.naturalWidth) || 270;
+          var c = document.createElement('canvas'); c.width = w; c.height = h;
+          c.getContext('2d').drawImage(img, 0, 0, w, h);
+          res(c.toDataURL('image/jpeg', .72));
+        } catch (e) { res(''); }
+      };
+      img.onerror = function () { res(''); };
+      img.src = src;
+    });
+  }
+
+  function saveSnap(snap) {
+    var id = snap.deck.id, slides = snap.deck.slides;
+    return put('deck:' + id, snap).then(function () {
+      var needThumb = false;
+      return updateLibrary(function (lib) {
+        var e = find(lib, id);
+        if (!e) { e = { id: id, thumb: '' }; lib.push(e); }
+        e.title = snap.title || snap.deck.title || 'عرض من غير اسم';
+        e.count = slides.length;
+        e.done = slides.filter(isDone).length;
+        e.cur = snap.cur || 0;
+        e.seen = Date.now();
+        needThumb = !e.thumb && slides[0];
+      }).then(function () {
+        put('last', id).catch(function () {});
+        if (!needThumb) return;
+        return makeThumb(slides[0].img).then(function (t) {
+          if (t) return updateLibrary(function (lib) { var e = find(lib, id); if (e) e.thumb = t; });
+        });
+      });
+    });
+  }
+
+  function saveNow() {
+    if (PS.state.isExample || !PS.state.deck.id) return Promise.resolve();
+    try { return saveSnap(snapshot()).catch(function () {}); } catch (e) { return Promise.resolve(); }
+  }
+
+  var timer = null, posTimer = null;
+  function scheduleSave() {
+    if (PS.state.isExample) return;
+    clearTimeout(timer);
+    timer = setTimeout(function () { timer = null; saveNow(); }, 800);
+  }
+  // Moving between slides only touches the library entry, not the whole deck.
+  function savePos() {
+    if (PS.state.isExample || !PS.state.deck.id) return;
+    var id = PS.state.deck.id;
+    clearTimeout(posTimer);
+    posTimer = setTimeout(function () {
+      posTimer = null;
+      var cur = PS.state.cur;
+      updateLibrary(function (lib) { var e = find(lib, id); if (e) { e.cur = cur; e.seen = Date.now(); } });
+      put('last', id).catch(function () {});
+    }, 400);
+  }
+  // Before the deck on screen is swapped for another, write it out now.
+  function flush() {
+    clearTimeout(timer); clearTimeout(posTimer); timer = posTimer = null;
+    return saveNow();
+  }
+
+  function list() {
+    return get('library').then(function (lib) {
+      return (lib || []).slice().sort(function (a, b) { return (b.seen || 0) - (a.seen || 0); });
+    });
+  }
+  function load(id) {
+    return Promise.all([get('deck:' + id), get('library')]).then(function (r) {
+      var snap = r[0], e = find(r[1] || [], id);
+      if (snap && e && typeof e.cur === 'number') snap.cur = e.cur;
+      return snap;
+    });
+  }
+  function remove(id) {
+    return del('deck:' + id).then(function () {
+      return updateLibrary(function (lib) { var e = find(lib, id); if (e) lib.splice(lib.indexOf(e), 1); });
+    }).then(function () {
+      return get('last').then(function (l) { if (l === id) return del('last'); });
+    });
+  }
+  function has(id) { return get('library').then(function (lib) { return !!find(lib || [], id); }); }
+
+  // The deck to reopen on load: the last one open, after moving an old single-slot save in.
+  function loadLast() {
+    try {
+      return get('current').then(function (old) {
+        if (!old || !old.deck || !old.deck.slides || !old.deck.slides.length) return;
+        if (!old.deck.id || old.deck.id === 'example') old.deck.id = 'd' + Date.now().toString(36);
+        return saveSnap(old).then(function () { return del('current'); });
+      }).then(function () { return get('last'); })
+        .then(function (id) { return id ? load(id) : list().then(function (l) { return l[0] ? load(l[0].id) : null; }); })
+        .catch(function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+
+  return {
+    scheduleSave: scheduleSave, savePos: savePos, flush: flush, saveNow: saveNow,
+    list: list, load: load, remove: remove, has: has, loadLast: loadLast, isDone: isDone,
+    get: get, put: put
+  };
+})();
+
+/* ===== js/exporter.js ===== */
+// Building the standalone presentation file: the player page with the deck JSON baked in.
+// The build step swaps the PLAYER placeholder below for src/player.html as a JS string.
+PS.exporter = (function () {
+  var PLAYER = "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>%%TITLE%%<\/title>\n<link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Inter:wght@400;500;600&display=swap\">\n<style>\n  /* Same identity as the studio: orange on near-black, Induja-style floating glass cards. */\n  :root {\n    --orange-300: #FFB892; --orange-400: #FF9C66; --orange-500: #FF8A50; --orange-600: #F0692C; --orange-700: #C4461A; --orange-ink: #1A0D06;\n    --field: #060607; --text: #EDEDF0; --muted: #9A9BA6; --faint: #6E6F79;\n    --accent: var(--orange-500); --rgb: 255, 138, 80;\n    --ok: #6FD39B; --ok-rgb: 111, 211, 155;\n    --border: rgba(255,255,255,.085); --border-strong: rgba(255,255,255,.15);\n    --glass: linear-gradient(180deg, rgba(255,255,255,.058), rgba(255,255,255,.024));\n    --glass-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 18px 50px rgba(0,0,0,.45);\n    --blur: blur(22px) saturate(140%);\n    --ease: cubic-bezier(.16, 1, .3, 1);\n    --ring: 0 0 0 2px #0C0C0E, 0 0 0 4px rgba(var(--rgb), .75);\n    --font: 'Inter', 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;\n    --font-ar: 'IBM Plex Sans Arabic', 'Inter', 'Segoe UI', Tahoma, sans-serif;\n    color-scheme: dark;\n  }\n  * { box-sizing: border-box; }\n  html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text); font: 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }\n  body {\n    background:\n      radial-gradient(60% 65% at 0% 0%, rgba(var(--rgb), .26), transparent 72%),\n      radial-gradient(60% 65% at 100% 100%, rgba(196, 70, 26, .22), transparent 72%),\n      var(--field);\n  }\n  button { font: inherit; color: inherit; cursor: pointer; }\n  :focus-visible { outline: none; box-shadow: var(--ring); }\n  .i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }\n\n  #app { display: flex; flex-direction: column; gap: 10px; height: 100%; padding: 10px; }\n  #main { flex: 1; display: flex; gap: 10px; min-height: 0; }\n  #viewport {\n    flex: 1; position: relative; min-height: 0; overflow: hidden; border-radius: 24px;\n    border: 1px solid rgba(255,255,255,.08);\n    background: radial-gradient(rgba(255,255,255,.05) 1px, transparent 1.3px) 0 0 / 22px 22px,\n                radial-gradient(120% 90% at 50% 35%, #151517 0%, #0b0b0c 70%);\n    box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 18px 50px rgba(0,0,0,.55);\n  }\n  #stage { position: absolute; left: 50%; top: 50%; transform-origin: center center; background: #000; border-radius: 6px; overflow: hidden;\n    box-shadow: 0 0 0 1px rgba(255,255,255,.08), 0 30px 80px rgba(0,0,0,.6), 0 0 120px rgba(var(--rgb), .06); }\n  .wrap { display: none; position: absolute; inset: 0; }\n  .wrap.on { display: block; }\n  .wrap img { width: 100%; height: 100%; display: block; object-fit: contain; user-select: none; -webkit-user-drag: none; }\n  .wrap a.lk { position: absolute; display: block; cursor: pointer; border-radius: 4px; transition: background-color .15s; }\n  .wrap a.lk:hover { background: rgba(var(--rgb), .18); }\n  .wrap a.lk:focus-visible { box-shadow: none; outline: 2px solid var(--accent); }\n\n  .card { background: var(--glass); border: 1px solid rgba(255,255,255,.09); box-shadow: var(--glass-shadow); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }\n\n  /* presenter column */\n  #side { display: none; width: 340px; flex: none; border-radius: 24px; padding: 16px; flex-direction: column; gap: 12px; overflow: auto; }\n  .pres #side { display: flex; }\n  #side .lbl { font-size: 11.5px; font-weight: 600; color: var(--faint); }\n  #nextBox { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; background: #000; border: 1px solid var(--border-strong); border-radius: 12px; }\n  #nextBox img { width: 100%; height: 100%; object-fit: contain; display: block; }\n  #nextEnd { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }\n  #timer { font-size: 40px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -.5px; cursor: pointer; align-self: flex-start; padding: 0 8px; margin-inline-start: -8px; border-radius: 10px; transition: background-color .15s; }\n  #timer:hover { background: rgba(255,255,255,.06); }\n  #audStatus { display: inline-flex; align-items: center; gap: 7px; align-self: flex-start; font-size: 12.5px; color: var(--muted);\n    padding: 3px 11px; border-radius: 999px; border: 1px solid var(--border); }\n  #audStatus::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }\n  #audStatus.ok { color: var(--ok); border-color: rgba(var(--ok-rgb), .45); background: rgba(var(--ok-rgb), .08); }\n  #audStatus.ok::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }\n  #side .tip { margin-top: auto; font: 12px/1.8 var(--font-ar); color: var(--faint); direction: rtl; text-align: right;\n    padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.25); border: 1px solid var(--border); }\n\n  /* translation and notes */\n  .panel { display: none; flex: none; border-radius: 20px; padding: 14px 24px; max-height: 32vh; overflow: auto; font-size: 18px; line-height: 1.85; white-space: pre-line; }\n  .panel.on { display: block; }\n  .panel[dir=\"rtl\"] { text-align: right; font-family: var(--font-ar); }\n  .pres .panel { max-height: 24vh; font-size: 17px; }\n  .panel .lbl { font: 600 12.5px var(--font-ar); color: var(--accent); margin-bottom: 4px; }\n  #trans .lbl { color: var(--orange-300); }\n\n  /* control bar */\n  #bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 10px 12px; border-radius: 20px; flex-wrap: wrap; }\n  .mark { width: 30px; height: 30px; flex: none; border-radius: 9px; margin-inline-end: 4px; box-shadow: 0 6px 16px rgba(var(--rgb), .3); }\n  #bar button {\n    height: 36px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;\n    background: rgba(255,255,255,.045); border: 1px solid var(--border); border-radius: 10px; font-size: 14px; font-weight: 500;\n    transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease), transform .2s var(--ease), box-shadow .2s var(--ease);\n  }\n  #bar button:hover { background: rgba(255,255,255,.085); border-color: var(--border-strong); }\n  #bar button:active { transform: scale(.97); }\n  #bar #prev, #bar #next { width: 36px; padding: 0; color: var(--muted); }\n  #bar #prev:hover, #bar #next:hover { color: #fff; }\n  #bar button.accent { font-family: var(--font-ar); color: var(--orange-300);\n    background: linear-gradient(135deg, rgba(var(--rgb), .18), rgba(196,70,26,.1)); border-color: rgba(var(--rgb), .34); }\n  #bar button.accent:hover { border-color: rgba(var(--rgb), .6); color: #fff; }\n  #bar button.accent.active { background: rgba(var(--rgb), .3); border-color: var(--accent); color: #fff; }\n  #bar button#presBtn { font-family: var(--font-ar); font-weight: 600; color: var(--orange-ink); border-color: transparent;\n    background: linear-gradient(135deg, var(--orange-400), var(--orange-600)); box-shadow: 0 6px 20px rgba(var(--rgb), .32); }\n  #bar button#presBtn:hover { filter: brightness(1.07); }\n  #bar button#presBtn.active { background: rgba(var(--rgb), .16); color: var(--orange-300); border-color: rgba(var(--rgb), .5); box-shadow: none; }\n  #count { font-size: 13px; font-weight: 600; color: var(--text); min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }\n  .vr { width: 1px; height: 22px; background: var(--border-strong); margin: 0 4px; }\n  .grow { flex: 1; }\n  .hint { font-size: 12px; color: var(--faint); }\n  .hint kbd { font: 500 11px var(--font); color: var(--muted); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; }\n  .hidden { display: none !important; }\n  @media (max-width: 1100px) { .hint { display: none; } }\n\n  /* fullscreen: only the slide, plus a faint fullscreen button */\n  :fullscreen #app { padding: 0; gap: 0; }\n  :fullscreen #viewport { border-radius: 0; border: 0; background: #000; box-shadow: none; }\n  :fullscreen #stage { border-radius: 0; box-shadow: none; }\n  :fullscreen #bar { position: fixed; right: 16px; bottom: 16px; min-height: 0; padding: 0; background: none; border: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; z-index: 10; }\n  :fullscreen #bar > *:not(#full) { display: none; }\n  :fullscreen .panel { border-radius: 0; padding-bottom: 64px; }\n  :fullscreen #full { opacity: .35; transition: opacity .2s; } :fullscreen #full:hover { opacity: 1; }\n\n  /* audience window: nothing but the slide on black */\n  .aud, .aud body { background: #000; }\n  .aud #app { padding: 0; }\n  .aud #viewport { border: 0; border-radius: 0; background: #000; box-shadow: none; }\n  .aud #stage { border-radius: 0; box-shadow: none; }\n  .aud #bar, .aud .panel, .aud #side { display: none !important; }\n\n  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }\n<\/style>\n<\/head>\n<body>\n<div id=\"app\">\n  <div id=\"main\">\n    <div id=\"viewport\"><div id=\"stage\"><\/div><\/div>\n    <div id=\"side\" class=\"card\">\n      <div class=\"lbl\">Next slide<\/div>\n      <div id=\"nextBox\"><img id=\"nextImg\" alt=\"\"><div id=\"nextEnd\">End of deck<\/div><\/div>\n      <div class=\"lbl\">Elapsed — click to reset<\/div>\n      <div id=\"timer\" title=\"Click to reset\">00:00<\/div>\n      <div id=\"audStatus\">Audience screen: not open<\/div>\n      <div class=\"tip\">اسحب نافذة العرض للشاشة التانية واضغط F جواها عشان تبقى ملء الشاشة. تقدر تقلّب السلايدات من هنا أو من هناك.<\/div>\n    <\/div>\n  <\/div>\n  <div id=\"trans\" class=\"panel card\"><div class=\"lbl\">ترجمة السلايد<\/div><div id=\"transText\"><\/div><\/div>\n  <div id=\"notes\" class=\"panel card\"><div class=\"lbl\">شرح السلايد<\/div><div id=\"notesText\"><\/div><\/div>\n  <div id=\"bar\" class=\"card\">\n    <svg class=\"mark\" viewBox=\"0 0 36 36\" aria-hidden=\"true\">\n      <defs><linearGradient id=\"mk\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0\" stop-color=\"#FFA66E\"/><stop offset=\"1\" stop-color=\"#E5571F\"/><\/linearGradient><\/defs>\n      <rect width=\"36\" height=\"36\" rx=\"10\" fill=\"url(#mk)\"/>\n      <rect x=\"8\" y=\"9.5\" width=\"20\" height=\"13.5\" rx=\"2.5\" fill=\"none\" stroke=\"#1A0D06\" stroke-width=\"2\"/>\n      <path d=\"M16 13.4v6l5-3z\" fill=\"#1A0D06\"/>\n      <path d=\"M14 27.5h8M18 23v4.5\" stroke=\"#1A0D06\" stroke-width=\"2\" stroke-linecap=\"round\"/>\n    <\/svg>\n    <button id=\"prev\" title=\"Previous (←)\" aria-label=\"Previous slide\"><svg class=\"i\" viewBox=\"0 0 24 24\"><path d=\"m14.5 6-6 6 6 6\"/><\/svg><\/button>\n    <span id=\"count\"><\/span>\n    <button id=\"next\" title=\"Next (→)\" aria-label=\"Next slide\"><svg class=\"i\" viewBox=\"0 0 24 24\"><path d=\"m9.5 6 6 6-6 6\"/><\/svg><\/button>\n    <button id=\"agenda\" title=\"Agenda (A)\">Agenda<\/button>\n    <span class=\"grow\"><\/span>\n    <span class=\"hint\" id=\"hint\"><kbd>←<\/kbd> <kbd>→<\/kbd> navigate · <kbd>P<\/kbd> presenter · <kbd>T<\/kbd> translate · <kbd>N<\/kbd> notes · <kbd>F<\/kbd> fullscreen<\/span>\n    <span class=\"vr\" aria-hidden=\"true\"><\/span>\n    <button id=\"toggleTrans\" class=\"accent\" title=\"Translate (T)\">ترجمة السلايد<\/button>\n    <button id=\"toggleNotes\" class=\"accent\" title=\"Notes (N)\">شرح السلايد<\/button>\n    <button id=\"full\" title=\"Fullscreen (F)\">Fullscreen<\/button>\n    <button id=\"presBtn\" title=\"Presenter mode (P)\">وضع العرض<\/button>\n  <\/div>\n<\/div>\n<script type=\"application/json\" id=\"sc-deck\">%%DATA%%<\/script>\n<script>\n(function () {\n  var DECK = JSON.parse(document.getElementById('sc-deck').textContent);\n  var S = DECK.slides, total = S.length, cur = 1;\n  var AUD = /[?&]audience=1/.test(location.search);\n  var EMBED = false; try { EMBED = window.self !== window.top; } catch (e) { EMBED = true; }\n  if (AUD) document.documentElement.classList.add('aud');\n  var KEY = 'deckplayer-' + (DECK.id || 'x');\n  var stage = document.getElementById('stage'), vp = document.getElementById('viewport');\n  var W = DECK.width || 1920, H = DECK.height || 1080;\n  stage.style.width = W + 'px'; stage.style.height = H + 'px';\n  var html = '';\n  S.forEach(function (s, i) {\n    html += '<div class=\"wrap\" data-i=\"' + (i + 1) + '\"><img alt=\"Slide ' + (i + 1) + '\" src=\"' + s.img + '\">';\n    (s.links || []).forEach(function (l) {\n      html += '<a class=\"lk\" href=\"#slide-' + l.to + '\" aria-label=\"Go to slide ' + l.to + '\" style=\"left:' + (l.x * 100) + '%;top:' + (l.y * 100) + '%;width:' + (l.w * 100) + '%;height:' + (l.h * 100) + '%\"><\/a>';\n    });\n    html += '<\/div>';\n  });\n  stage.innerHTML = html;\n  var wraps = stage.querySelectorAll('.wrap');\n  var notes = document.getElementById('notes'), notesText = document.getElementById('notesText');\n  var trans = document.getElementById('trans'), transText = document.getElementById('transText');\n  notes.setAttribute('dir', DECK.notesDir || 'rtl'); trans.setAttribute('dir', DECK.trDir || 'rtl');\n  var btn = document.getElementById('toggleNotes'), tbtn = document.getElementById('toggleTrans');\n  var hasNotes = S.some(function (s) { return (s.notes || '').trim(); });\n  var hasTr = S.some(function (s) { return (s.tr || '').trim(); });\n  if (!hasNotes) btn.classList.add('hidden');\n  if (!hasTr) tbtn.classList.add('hidden');\n  if (!DECK.agenda) document.getElementById('agenda').classList.add('hidden');\n  if (EMBED) document.getElementById('presBtn').classList.add('hidden');\n  var showNotes = false, showTr = false;\n  try { showNotes = localStorage.getItem(KEY + '-n') === '1'; showTr = localStorage.getItem(KEY + '-t') === '1'; } catch (e) {}\n  var audWin = null, t0 = null;\n  function fit() {\n    var s = Math.min(vp.clientWidth / W, vp.clientHeight / H) * (AUD || document.fullscreenElement ? 1 : 0.94);\n    stage.style.transform = 'translate(-50%,-50%) scale(' + s + ')';\n  }\n  function render() {\n    wraps.forEach(function (w, i) { w.classList.toggle('on', i + 1 === cur); });\n    document.getElementById('count').textContent = cur + ' / ' + total;\n    var s = S[cur - 1] || {};\n    notesText.textContent = (s.notes || '').trim() || '—';\n    transText.textContent = (s.tr || '').trim() || '—';\n    notes.classList.toggle('on', showNotes && hasNotes);\n    trans.classList.toggle('on', showTr && hasTr);\n    btn.classList.toggle('active', showNotes); btn.textContent = showNotes ? 'إخفاء الشرح' : 'شرح السلايد';\n    tbtn.classList.toggle('active', showTr); tbtn.textContent = showTr ? 'إخفاء الترجمة' : 'ترجمة السلايد';\n    if (document.documentElement.classList.contains('pres')) {\n      var nx = S[cur];\n      document.getElementById('nextImg').src = nx ? nx.img : '';\n      document.getElementById('nextImg').style.visibility = nx ? 'visible' : 'hidden';\n      document.getElementById('nextEnd').style.display = nx ? 'none' : 'flex';\n    }\n    if (audWin && !audWin.closed) { try { audWin.postMessage({ dp: 'go', n: cur }, '*'); } catch (e) {} }\n    fit();\n  }\n  function go(n, push) {\n    n = Math.max(1, Math.min(total, n)); cur = n;\n    if (push !== false && location.hash !== '#slide-' + n) { try { history.replaceState(null, '', '#slide-' + n); } catch (e) {} }\n    render();\n  }\n  function nav(n) {\n    if (AUD && window.opener && !window.opener.closed) { try { window.opener.postMessage({ dp: 'nav', n: Math.max(1, Math.min(total, n)) }, '*'); return; } catch (e) {} }\n    go(n);\n  }\n  function setStatus() {\n    var st = document.getElementById('audStatus'), ok = audWin && !audWin.closed;\n    st.textContent = ok ? 'Audience screen: open' : 'Audience screen: closed';\n    st.classList.toggle('ok', !!ok);\n  }\n  function toggleFull() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(function () {}); }\n  function startPresenter() {\n    if (EMBED) return;\n    var url = location.href.split('#')[0].split('?')[0] + '?audience=1#slide-' + cur;\n    audWin = window.open(url, 'deck-audience', 'width=1280,height=760');\n    if (audWin && window.getScreenDetails) {\n      window.getScreenDetails().then(function (d) {\n        var other = d.screens.filter(function (s) { return s !== d.currentScreen; })[0];\n        if (!other || !audWin || audWin.closed) return;\n        try { audWin.moveTo(other.availLeft, other.availTop); audWin.resizeTo(other.availWidth, other.availHeight); } catch (e) {}\n      }).catch(function () {});\n    }\n    document.documentElement.classList.add('pres');\n    document.getElementById('presBtn').classList.add('active');\n    showNotes = true; showTr = true; t0 = Date.now();\n    render(); setStatus();\n  }\n  setInterval(function () {\n    if (!t0) return;\n    var s = Math.floor((Date.now() - t0) / 1000);\n    document.getElementById('timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');\n    setStatus();\n  }, 1000);\n  window.addEventListener('message', function (e) {\n    var d = e.data || {};\n    if (AUD && d.dp === 'go') go(d.n);\n    if (!AUD && d.dp === 'nav') go(d.n);\n    if (!AUD && d.dp === 'hello' && audWin) { try { audWin.postMessage({ dp: 'go', n: cur }, '*'); } catch (x) {} }\n  });\n  document.addEventListener('click', function (e) {\n    var a = e.target.closest && e.target.closest('a[href^=\"#slide-\"]');\n    if (a) { e.preventDefault(); nav(+a.getAttribute('href').slice(7)); }\n  });\n  function fromHash() { var m = /^#slide-(\\d+)$/.exec(location.hash); return m ? +m[1] : null; }\n  window.addEventListener('hashchange', function () { var n = fromHash(); if (n) go(n, false); });\n  document.getElementById('prev').onclick = function () { nav(cur - 1); };\n  document.getElementById('next').onclick = function () { nav(cur + 1); };\n  document.getElementById('agenda').onclick = function () { nav(DECK.agenda); };\n  document.getElementById('presBtn').onclick = startPresenter;\n  document.getElementById('timer').onclick = function () { t0 = Date.now(); };\n  btn.onclick = function () { showNotes = !showNotes; try { localStorage.setItem(KEY + '-n', showNotes ? '1' : '0'); } catch (e) {} render(); };\n  tbtn.onclick = function () { showTr = !showTr; try { localStorage.setItem(KEY + '-t', showTr ? '1' : '0'); } catch (e) {} render(); };\n  document.getElementById('full').onclick = toggleFull;\n  if (AUD) {\n    document.addEventListener('dblclick', toggleFull);\n    if (window.opener) { try { window.opener.postMessage({ dp: 'hello' }, '*'); } catch (e) {} }\n  }\n  document.addEventListener('keydown', function (e) {\n    if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;\n    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); nav(cur + 1); }\n    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); nav(cur - 1); }\n    else if (e.key === 'Home') nav(1);\n    else if (e.key === 'End') nav(total);\n    else if (e.key === 'f' || e.key === 'F') toggleFull();\n    else if (AUD) return;\n    else if (e.key === 'p' || e.key === 'P') startPresenter();\n    else if (e.key === 'n' || e.key === 'N') btn.click();\n    else if (e.key === 't' || e.key === 'T') tbtn.click();\n    else if ((e.key === 'a' || e.key === 'A') && DECK.agenda) nav(DECK.agenda);\n  });\n  document.addEventListener('fullscreenchange', function () { document.getElementById('full').textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen'; fit(); });\n  window.addEventListener('resize', fit);\n  go(fromHash() || 1, false);\n})();\n<\/script>\n<\/body>\n<\/html>\n";
+  var $ = PS.$;
+
+  function buildFile() {
+    var deck = PS.state.deck;
+    var tr = PS.langOf('trLang'), nl = PS.langOf('notesLang');
+    var ag = parseInt($('agendaNo').value, 10);
+    var data = {
+      id: deck.id,
+      title: $('deckTitle').value || deck.title || 'Presentation',
+      width: deck.width, height: deck.height,
+      agenda: ag >= 1 && ag <= deck.slides.length ? ag : null,
+      trDir: tr.dir, notesDir: nl.dir,
+      trLang: $('trLang').value, notesLang: $('notesLang').value,
+      context: $('context').value,
+      slides: deck.slides.map(function (s) {
+        return { img: s.img, text: s.text || '', tr: s.tr || '', notes: s.notes || '', links: s.links || [] };
+      })
+    };
+    // Break every "</" so the JSON can't close the <script> tag it sits in.
+    var json = JSON.stringify(data).split('</').join('<\\/');
+    var html = PLAYER.split('%%TITLE%%').join(PS.escHtml(data.title)).split('%%DATA%%').join(json);
+    return { html: html, title: data.title };
+  }
+
+  function fileName(title) {
+    var clean = String(title).replace(/[\\/:*?"<>|]+/g, ' ').trim();
+    return (clean || 'presentation') + '.html';
+  }
+
+  // Inside the artifact only claude.downloads can write a file; everywhere else <a download> works.
+  async function save(html, name) {
+    var blob = new Blob([html], { type: 'text/html' });
+    if (PS.isArtifact) {
+      var dl = await window.claude.use('downloads');
+      if (!dl) throw new Error('التحميل مش متاح هنا');
+      try { await dl.save({ filename: name, data: blob }); }
+      catch (e) {
+        if (e && (e.code === 'declined' || e.code === 'cancelled' || e.name === 'AbortError')) throw e;
+        await dl.save({ filename: name, data: html });
+      }
+      return;
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  }
+
+  function wire() {
+    $('previewBtn').onclick = function () {
+      if (!PS.state.deck.slides.length) return;
+      $('prevFrame').srcdoc = buildFile().html;
+      $('preview').classList.add('on');
+    };
+    $('closePrev').onclick = function () {
+      $('preview').classList.remove('on');
+      $('prevFrame').srcdoc = '';
+    };
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && $('preview').classList.contains('on')) $('closePrev').click();
+    });
+
+    $('downloadBtn').onclick = async function () {
+      if (!PS.state.deck.slides.length) return;
+      var f = buildFile(), name = fileName(f.title);
+      try {
+        await save(f.html, name);
+        PS.status('اتحمّل ' + name + '. افتحه في Chrome أو Edge عشان وضع العرض يشتغل.');
+      } catch (e) {
+        if (e && (e.code === 'declined' || e.code === 'cancelled' || e.name === 'AbortError')) PS.status('اتلغى التحميل.');
+        else PS.status('التحميل ما نجحش: ' + ((e && e.message) || e), true);
+      }
+    };
+  }
+
+  return { buildFile: buildFile, fileName: fileName, wire: wire };
+})();
+
+/* ===== js/editor.js ===== */
+// The workbench: slide strip, the selected slide with its two scripts, and taking uploads.
+PS.editor = (function () {
+  var $ = PS.$, state = PS.state;
+
+  // ---------- rendering ----------
+  // The sidebar list can be narrowed by status (all / still missing something / ready) and by
+  // a search over the slide's own text, its translation and its notes.
+  var filter = 'all', query = '';
+  function isDone(s) { return !!((s.tr || '').trim() && (s.notes || '').trim()); }
+  function matches(s, i) {
+    if (filter === 'done' && !isDone(s)) return false;
+    if (filter === 'todo' && isDone(s)) return false;
+    if (!query) return true;
+    if (String(i + 1) === query) return true;
+    return ((s.text || '') + ' ' + (s.tr || '') + ' ' + (s.notes || '')).toLowerCase().indexOf(query) !== -1;
+  }
+
+  function renderStrip() {
+    var slides = state.deck.slides, h = '', done = 0;
+    slides.forEach(function (s, i) {
+      if (isDone(s)) done++;
+      if (!matches(s, i)) return;
+      var st = s.state || '';
+      h += '<button class="thumb' + (i === state.cur ? ' on' : '') + '" data-i="' + i + '" aria-label="سلايد ' + (i + 1) + '"' + (i === state.cur ? ' aria-current="true"' : '') + '>' +
+        '<span class="num">' + (i + 1) + '</span><span class="tWrap"><img alt="" src="' + s.img + '"><span class="flags">' +
+        (st === 'busy' ? '<span class="flag busy">جاري</span>' : st === 'err' ? '<span class="flag err">خطأ</span>' :
+          '<span class="flag' + ((s.tr || '').trim() ? ' on' : '') + '">ترجمة</span>' +
+          '<span class="flag' + ((s.notes || '').trim() ? ' on' : '') + '">شرح</span>') +
+        '</span></span></button>';
+    });
+    if (!h) h = '<p class="stripEmpty">' + (query ? 'مفيش سلايد فيها "' + PS.escHtml(query) + '".'
+      : filter === 'done' ? 'لسه مفيش سلايد جاهزة.' : 'كل السلايدات جاهزة.') + '</p>';
+    $('strip').innerHTML = h;
+    var todo = slides.length - done;
+    $('cntAll').textContent = slides.length;
+    $('cntDone').textContent = done;
+    $('cntTodo').textContent = todo;
+    $('cntTodo').classList.toggle('hot', todo > 0);
+  }
+
+  function renderEditor() {
+    var s = state.deck.slides[state.cur];
+    if (!s) return;
+    $('big').src = s.img;
+    $('big').alt = 'سلايد ' + (state.cur + 1);
+    $('slideNo').textContent = (state.cur + 1) + ' / ' + state.deck.slides.length;
+    $('trBox').value = s.tr || '';
+    $('notesBox').value = s.notes || '';
+    $('trBox').dir = PS.langOf('trLang').dir;
+    $('notesBox').dir = PS.langOf('notesLang').dir;
+    $('srcText').textContent = (s.text || '').trim() || '(مفيش نص مقروء؛ المودل هيقرأ صورة السلايد)';
+    $('exampleNote').hidden = !state.isExample;
+    $('deckCount').textContent = state.deck.slides.length + ' سلايد';
+    var opt = $('trLang').selectedOptions[0];
+    $('trLangTag').textContent = opt ? opt.textContent : '';
+    // "وضع العرض" is always the one solid orange button; while the demo deck is on screen,
+    // upload gets a softer orange so it still reads as the next step.
+    $('uploadBtn').classList.toggle('soft', state.isExample);
+  }
+
+  function select(i) {
+    state.cur = Math.max(0, Math.min(state.deck.slides.length - 1, i));
+    renderStrip(); renderEditor();
+    var t = document.querySelector('.thumb.on');
+    if (t) t.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    PS.store.savePos();
+  }
+
+  // ---------- uploads ----------
+  async function handleFiles(files) {
+    var pdf = files.find(function (f) { return /\.pdf$/i.test(f.name); });
+    var pptx = files.find(function (f) { return /\.pptx$/i.test(f.name); });
+    var htm = files.find(function (f) { return /\.html?$/i.test(f.name); });
+    if (PS.library.busyGenerating()) return;
+    try {
+      if (htm && !pdf && !pptx) { await importExported(htm); return; }
+
+      PS.busy(pptx ? 'جاري قراءة الـPowerPoint…' : 'جاري قراءة الـPDF…');
+      var fromPptx = pptx ? await PS.importers.readPptx(pptx) : null;
+      var slides, size = { width: 1920, height: 1080 };
+
+      if (pdf) {
+        var got = await PS.importers.readPdf(pdf, function (p, n) { PS.busy('جاري تجهيز سلايد ' + p + ' من ' + n + '…'); });
+        slides = got.slides; size = got.size;
+      } else if (fromPptx) {
+        slides = fromPptx.map(function (p) { return { img: PS.cards.textCard(p.text), text: p.text, links: [], tr: '', notes: '' }; });
+      } else {
+        PS.status('الملف ده مش مدعوم. ارفع PDF أو PPTX.', true);
+        return;
+      }
+
+      // PowerPoint carries the speaker notes; the PDF carries the look. Match them by order.
+      if (fromPptx) {
+        if (pdf && fromPptx.length !== slides.length) PS.status('عدد سلايدات الـPDF مختلف عن الـPowerPoint؛ الشرح اتربط بالترتيب.', true);
+        slides.forEach(function (s, i) {
+          var p = fromPptx[i];
+          if (!p) return;
+          if (p.notes) s.notes = p.notes;
+          if (!s.text.trim()) s.text = p.text;
+        });
+      }
+
+      var base = (pdf || pptx).name.replace(/\.(pdf|pptx)$/i, '');
+      await PS.store.flush();               // the deck being left keeps its last edits
+      state.deck = { id: 'd' + Date.now().toString(36), title: base, slides: slides, agenda: null, width: size.width, height: size.height };
+      state.isExample = false;
+      $('deckTitle').value = base;
+      $('agendaNo').value = '';
+      $('context').value = '';
+      select(0);
+      await PS.store.saveNow();             // a new deck of its own in the library
+      PS.library.close();
+      PS.library.refreshCount();
+
+      var withNotes = slides.filter(function (s) { return (s.notes || '').trim(); }).length;
+      PS.status('اتقرى ' + slides.length + ' سلايد' +
+        (withNotes ? '، و' + withNotes + ' منهم فيهم ملاحظات من الـPowerPoint' : '') +
+        (pdf ? '' : '. للشكل الأصلي للسلايدات ارفع نسخة PDF من نفس العرض مع الـPPTX.'));
+    } catch (err) {
+      console.error(err);
+      PS.status('مقدرتش أقرأ الملف: ' + ((err && err.message) || err), true);
+    } finally {
+      PS.busy('');
+    }
+  }
+
+  async function importExported(file) {
+    PS.busy('جاري فتح الملف…');
+    var d = PS.importers.readExportedHtml(await file.text());
+    if (!d) { PS.status('الملف ده مش متعمل من Presenter Studio. ارفع PDF أو PPTX.', true); return; }
+    await PS.store.flush();
+    // Opening the same file twice shouldn't overwrite the copy already in the library.
+    if (!d.id || d.id === 'example' || await PS.store.has(d.id)) d.id = 'd' + Date.now().toString(36);
+    state.deck = d;
+    state.deck.slides.forEach(function (s) { delete s.state; });
+    state.isExample = false;
+    $('deckTitle').value = d.title || '';
+    $('agendaNo').value = d.agenda || '';
+    if (d.trLang) $('trLang').value = d.trLang;
+    if (d.notesLang) $('notesLang').value = d.notesLang;
+    if (d.context) $('context').value = d.context;
+    select(0);
+    await PS.store.saveNow();
+    PS.library.close();
+    PS.library.refreshCount();
+    PS.status('اتفتح العرض: ' + state.deck.slides.length + ' سلايد. كمّل تعديل وحمّله تاني.');
+  }
+
+  // ---------- wiring ----------
+  function wire() {
+    $('strip').addEventListener('click', function (e) {
+      var b = e.target.closest('.thumb');
+      if (b) select(+b.dataset.i);
+    });
+    $('trBox').addEventListener('input', function () { state.deck.slides[state.cur].tr = this.value; renderStrip(); PS.store.scheduleSave(); });
+    $('notesBox').addEventListener('input', function () { state.deck.slides[state.cur].notes = this.value; renderStrip(); PS.store.scheduleSave(); });
+    document.addEventListener('keydown', function (e) {
+      if (!$('pres').hidden) return;                      // the console has its own keys
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      var t = e.target, tag = t && t.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+      if (document.querySelector('#setDlg.on, #library.on')) return;
+      if (e.key === '/') { e.preventDefault(); $('slideFilter').focus(); return; }
+      if (e.code === 'KeyF') { e.preventDefault(); toggleFocus(); return; }
+      if (e.key === 'ArrowLeft' || e.key === 'PageDown') { e.preventDefault(); select(state.cur + 1); }
+      else if (e.key === 'ArrowRight' || e.key === 'PageUp') { e.preventDefault(); select(state.cur - 1); }
+    });
+    $('prevS').onclick = function () { select(state.cur - 1); };
+    $('nextS').onclick = function () { select(state.cur + 1); };
+    $('trLang').onchange = $('notesLang').onchange = renderEditor;
+
+    $('uploadBtn').onclick = function () { $('fileIn').click(); };
+    $('fileIn').onchange = function () {
+      if (this.files.length) handleFiles([].slice.call(this.files));
+      this.value = '';
+    };
+
+    var dragN = 0;
+    document.addEventListener('dragenter', function (e) { e.preventDefault(); dragN++; $('drop').classList.add('on'); });
+    document.addEventListener('dragleave', function () { if (--dragN <= 0) { dragN = 0; $('drop').classList.remove('on'); } });
+    document.addEventListener('dragover', function (e) { e.preventDefault(); });
+    document.addEventListener('drop', function (e) {
+      e.preventDefault(); dragN = 0; $('drop').classList.remove('on');
+      if (e.dataTransfer.files.length) handleFiles([].slice.call(e.dataTransfer.files));
+    });
+
+    ['deckTitle', 'agendaNo', 'context'].forEach(function (id) { $(id).addEventListener('input', PS.store.scheduleSave); });
+    ['trLang', 'notesLang'].forEach(function (id) { $(id).addEventListener('change', PS.store.scheduleSave); });
+
+    // Sidebar filters and search.
+    document.querySelector('.sbNav').addEventListener('click', function (e) {
+      var b = e.target.closest('.navItem'); if (!b) return;
+      filter = b.dataset.f;
+      [].forEach.call(document.querySelectorAll('.navItem'), function (x) {
+        x.classList.toggle('active', x === b); x.setAttribute('aria-pressed', String(x === b));
+      });
+      renderStrip();
+    });
+    var search = $('slideFilter');
+    search.addEventListener('input', function () { query = this.value.trim().toLowerCase(); renderStrip(); });
+    search.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { this.value = ''; query = ''; renderStrip(); this.blur(); }
+      else if (e.key === 'Enter') { var t = document.querySelector('.thumb'); if (t) select(+t.dataset.i); }
+    });
+
+    // Right panel tabs: the selected slide's scripts, or the settings that hold for the whole deck.
+    function showTab(deck) {
+      $('paneSlide').hidden = deck; $('paneDeck').hidden = !deck;
+      $('slideTab').classList.toggle('active', !deck); $('deckBtn').classList.toggle('active', deck);
+      $('slideTab').setAttribute('aria-selected', String(!deck)); $('deckBtn').setAttribute('aria-selected', String(deck));
+    }
+    $('slideTab').onclick = function () { showTab(false); };
+    $('deckBtn').onclick = function () { showTab(true); };
+
+    // Panel visibility, remembered between visits.
+    $('sbCollapse').onclick = function () { layout.sb = false; applyLayout(); };
+    $('sbToggle').onclick = function () { layout.sb = true; applyLayout(); };
+    $('rpToggle').onclick = function () { layout.rp = !layout.rp; applyLayout(); };
+    $('focusBtn').onclick = toggleFocus;
+    applyLayout();
+  }
+
+  var layout = { sb: true, rp: true };
+  try { var saved = JSON.parse(localStorage.getItem('ps-layout')); if (saved) layout = { sb: saved.sb !== false, rp: saved.rp !== false }; } catch (e) {}
+  function applyLayout() {
+    document.body.classList.toggle('sb-hidden', !layout.sb);
+    document.body.classList.toggle('rp-hidden', !layout.rp);
+    var focused = !layout.sb && !layout.rp;
+    $('focusBtn').classList.toggle('on', focused);
+    $('focusBtn').setAttribute('aria-pressed', String(focused));
+    try { localStorage.setItem('ps-layout', JSON.stringify(layout)); } catch (e) {}
+  }
+  function toggleFocus() {
+    var show = !layout.sb && !layout.rp;
+    layout.sb = layout.rp = show;
+    applyLayout();
+  }
+
+  return { renderStrip: renderStrip, renderEditor: renderEditor, select: select, handleFiles: handleFiles, wire: wire };
+})();
+
+/* ===== js/library.js ===== */
+// The deck library: every uploaded deck kept apart, a screen to pick one, and reopening a
+// deck on the slide it was left at. The demo deck lives here too, but is never saved.
+PS.library = (function () {
+  var $ = PS.$, state = PS.state;
+
+  function showExample() {
+    var card = PS.cards.card;
+    state.deck = {
+      id: 'example', title: 'عرض تجريبي', agenda: 2, width: 1920, height: 1080,
+      slides: [
+        {
+          img: card('Quarterly Review', ['Sales, operations and next steps', 'Example deck'], '#0E1330', '#F4F4F6', '#FF8A50'),
+          text: 'Quarterly Review\nSales, operations and next steps',
+          tr: 'المراجعة الربع سنوية\nالمبيعات والعمليات والخطوات التالية',
+          notes: 'افتتاحية سريعة: عرّف نفسك وقول هدف الاجتماع في جملة واحدة.'
+        },
+        {
+          img: card('Agenda', ['1. Results', '2. What changed', '3. Decisions we need'], '#F4F2EC', '#0E1330', '#C4461A'),
+          text: 'Agenda\n1. Results\n2. What changed\n3. Decisions we need',
+          tr: 'جدول الأعمال\n1. النتائج\n2. ما الذي تغيّر\n3. القرارات المطلوبة',
+          notes: 'دي سلايد الأجندة. رقمها مكتوب في الإعدادات، فزرار Agenda في العرض بيرجعلها.'
+        },
+        {
+          img: card('Decisions we need today', ['Approve the pilot budget', 'Pick two departments to start'], '#FF8A50', '#17181B', '#17181B'),
+          text: 'Decisions we need today\nApprove the pilot budget\nPick two departments to start',
+          tr: 'القرارات المطلوبة اليوم\nاعتماد ميزانية البرنامج التجريبي\nاختيار قسمين للبدء',
+          notes: 'اقفل بسؤال مباشر: مين صاحب القرار، وإمتى نبدأ؟'
+        }
+      ]
+    };
+    state.isExample = true;
+    $('deckTitle').value = state.deck.title;
+    $('agendaNo').value = 2;
+    $('context').value = '';
+    PS.editor.select(0);
+  }
+
+  // Put a saved deck on the workbench, on the slide it was left at.
+  function apply(snap, msg) {
+    state.deck = snap.deck;
+    state.deck.slides.forEach(function (s) { delete s.state; });
+    state.isExample = false;
+    $('deckTitle').value = snap.title || state.deck.title || '';
+    $('agendaNo').value = snap.agenda || '';
+    if (snap.trLang) $('trLang').value = snap.trLang;
+    if (snap.notesLang) $('notesLang').value = snap.notesLang;
+    $('context').value = snap.context || '';
+    var n = state.deck.slides.length, cur = Math.max(0, Math.min(n - 1, snap.cur || 0));
+    PS.editor.select(cur);
+    PS.status(msg + ': ' + n + ' سلايد' + (cur > 0 ? '، ورجعت لسلايد ' + (cur + 1) + ' اللي كنت واقف عندها' : '') + '.');
+  }
+
+  function restoreLast() {
+    return PS.store.loadLast().then(function (snap) {
+      if (snap && snap.deck && snap.deck.slides && snap.deck.slides.length) apply(snap, 'رجعتلك آخر عرض كنت شغال عليه');
+      refreshCount();
+    });
+  }
+
+  // The count beside "العروض" in the sidebar.
+  function refreshCount() {
+    return PS.store.list().then(function (lib) { $('libNavCnt').textContent = lib.length; });
+  }
+
+  // Swapping decks mid-generation would write one deck's results into another.
+  function busyGenerating() {
+    if (PS.generate && PS.generate.running()) { PS.status('استنى التوليد يخلص أو وقّفه الأول.', true); return true; }
+    return false;
+  }
+
+  async function openDeck(id) {
+    if (id === state.deck.id && !state.isExample) { close(); return; }
+    if (busyGenerating()) return;
+    await PS.store.flush();
+    var snap = await PS.store.load(id);
+    if (!snap) { PS.status('مقدرتش ألاقي العرض ده.', true); render(); return; }
+    apply(snap, 'اتفتح "' + (snap.title || snap.deck.title) + '"');
+    close();
+  }
+
+  async function removeDeck(id) {
+    if (id === state.deck.id && busyGenerating()) return;
+    await PS.store.remove(id);
+    if (id === state.deck.id && !state.isExample) {
+      var rest = await PS.store.list();
+      var snap = rest[0] ? await PS.store.load(rest[0].id) : null;
+      if (snap) apply(snap, 'اتمسح العرض. فتحتلك "' + (snap.title || snap.deck.title) + '"');
+      else { showExample(); PS.status('اتمسح العرض.'); }
+    } else PS.status('اتمسح العرض.');
+    render();
+  }
+
+  // ---------- the library screen ----------
+  var query = '';
+  function ago(t) {
+    if (!t) return '';
+    var m = Math.round((Date.now() - t) / 60000);
+    if (m < 1) return 'دلوقتي';
+    if (m === 1) return 'من دقيقة'; if (m === 2) return 'من دقيقتين';
+    if (m < 60) return 'من ' + m + ' دقيقة';
+    var h = Math.round(m / 60);
+    if (h === 1) return 'من ساعة'; if (h === 2) return 'من ساعتين';
+    if (h < 24) return 'من ' + h + ' ساعات';
+    var d = Math.round(h / 24);
+    if (d === 1) return 'امبارح'; if (d === 2) return 'من يومين';
+    if (d < 11) return 'من ' + d + ' أيام';
+    var dt = new Date(t); return dt.getDate() + '/' + (dt.getMonth() + 1) + '/' + dt.getFullYear();
+  }
+
+  function render() {
+    return PS.store.list().then(function (lib) {
+      var esc = PS.escHtml, shown = lib.filter(function (e) { return !query || (e.title || '').toLowerCase().indexOf(query) !== -1; });
+      var h = query ? '' :
+        '<button class="deckCard newCard" id="libNew"><svg class="i"><use href="#i-upload"/></svg>' +
+        '<b>ارفع عرض جديد</b><span>PDF أو PowerPoint — هيتحفظ هنا لوحده</span></button>';
+      shown.forEach(function (e) {
+        var pct = e.count ? Math.round(e.done / e.count * 100) : 0, cur = e.id === state.deck.id && !state.isExample;
+        h += '<article class="deckCard' + (cur ? ' cur' : '') + '" data-id="' + esc(e.id) + '">' +
+          '<button class="dcOpen" aria-label="افتح ' + esc(e.title) + '">' +
+            '<span class="dcThumb">' + (e.thumb ? '<img alt="" src="' + e.thumb + '">' : '') +
+              (cur ? '<span class="dcTag on">مفتوح دلوقتي</span>' : (e.cur > 0 ? '<span class="dcTag">وقفت عند ' + (e.cur + 1) + '</span>' : '')) +
+            '</span>' +
+            '<span class="dcBody"><b class="dcTitle">' + esc(e.title) + '</b>' +
+              '<span class="dcMeta">' + e.count + ' سلايد · ' + ago(e.seen) + '</span>' +
+              '<span class="dcProg" aria-hidden="true"><span style="width:' + pct + '%"></span></span>' +
+              '<span class="dcMeta">' + (e.done === e.count ? 'كله جاهز' : 'جاهز ' + e.done + ' من ' + e.count) + '</span>' +
+            '</span></button>' +
+          '<button class="iconBtn dcDel" aria-label="امسح ' + esc(e.title) + '" title="امسح العرض"><svg class="i"><use href="#i-trash"/></svg></button>' +
+          '<div class="dcConfirm"><span>تمسح العرض ده؟ مش هيرجع تاني.</span>' +
+            '<div><button class="btn dcNo">لا</button><button class="btn danger dcYes">امسح</button></div></div>' +
+          '</article>';
+      });
+      if (query && !shown.length) h = '<p class="libEmpty">مفيش عرض اسمه فيه "' + esc(query) + '".</p>';
+      $('libGrid').innerHTML = h;
+      $('libCount').textContent = lib.length ? lib.length + (lib.length === 1 ? ' عرض' : ' عروض') : '';
+      $('libNavCnt').textContent = lib.length;
+      $('libEmptyHint').hidden = lib.length > 0 || !!query;
+      return lib;
+    });
+  }
+
+  var lastFocus = null;
+  function openScreen() {
+    lastFocus = document.activeElement;
+    $('library').classList.add('on');
+    render().then(function () { var f = $('libFilter'); if (f) f.focus(); });
+  }
+  function close() {
+    if (!$('library').classList.contains('on')) return;
+    $('library').classList.remove('on');
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+  function isOpen() { return $('library').classList.contains('on'); }
+
+  function wire() {
+    $('libBtn').onclick = openScreen;
+    $('libClose').onclick = close;
+    $('library').addEventListener('click', function (e) {
+      if (e.target === $('library')) return close();
+      if (e.target.closest('#libNew')) return $('fileIn').click();
+      var card = e.target.closest('.deckCard[data-id]'); if (!card) return;
+      var id = card.dataset.id;
+      if (e.target.closest('.dcDel')) { card.classList.add('confirm'); card.querySelector('.dcNo').focus(); return; }
+      if (e.target.closest('.dcNo')) { card.classList.remove('confirm'); card.querySelector('.dcDel').focus(); return; }
+      if (e.target.closest('.dcYes')) { removeDeck(id); return; }
+      if (e.target.closest('.dcOpen')) openDeck(id);
+    });
+    $('libFilter').addEventListener('input', function () { query = this.value.trim().toLowerCase(); render(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !isOpen()) return;
+      var c = document.querySelector('.deckCard.confirm');
+      if (c) c.classList.remove('confirm'); else if (document.activeElement === $('libFilter') && query) { $('libFilter').value = ''; query = ''; render(); }
+      else close();
+    });
+  }
+
+  return { showExample: showExample, apply: apply, restoreLast: restoreLast, open: openScreen, close: close,
+           isOpen: isOpen, render: render, refreshCount: refreshCount, busyGenerating: busyGenerating, wire: wire };
+})();
+
+/* ===== js/generate.js ===== */
+// Asking the model for a translation and speaker notes, one slide at a time.
+// The prompt gets the deck outline for context and the slide image when the provider takes images.
+PS.generate = (function () {
+  var $ = PS.$, state = PS.state;
+  var abort = null;
+
+  // Slide images are 1920px wide for the projector; 1280 is plenty for the model and much smaller.
+  function slideImage(dataUrl, maxW) {
+    return new Promise(function (res) {
+      var im = new Image();
+      im.onload = function () {
+        var s = Math.min(1, maxW / im.width);
+        var c = document.createElement('canvas');
+        c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { res(b); }, 'image/jpeg', 0.85);
+      };
+      im.onerror = function () { res(null); };
+      im.src = dataUrl;
+    });
+  }
+
+  function outline() {
+    return state.deck.slides.map(function (s, i) {
+      var t = (s.text || '').split('\n').filter(Boolean)[0] || '';
+      return (i + 1) + '. ' + t.slice(0, 80);
+    }).join('\n');
+  }
+
+  function promptFor(i, withImage) {
+    var s = state.deck.slides[i];
+    var tr = PS.langOf('trLang'), nl = PS.langOf('notesLang');
+    return 'You are preparing presenter materials for one slide of a deck.\n' +
+      'Deck title: ' + ($('deckTitle').value || 'Untitled') + '\n' +
+      'About the meeting and audience: ' + ($('context').value || 'not given') + '\n' +
+      'Deck outline (first line of each slide):\n' + outline() + '\n\n' +
+      'This is slide ' + (i + 1) + ' of ' + state.deck.slides.length + '.\n' +
+      'Text extracted from the slide (may be incomplete or out of order' +
+      (withImage ? '; an image of the slide is attached, trust the image' : '') + '):\n"""\n' +
+      (s.text || '(none)') + '\n"""\n\n' +
+      'Return JSON with two string fields:\n' +
+      '"translation": a faithful ' + tr.name + ' translation of ALL text visible on the slide, in reading order, ' +
+      'one line per heading or item, bullets as "• ". Keep company, brand and product names as they are. ' +
+      'If the slide is already in ' + tr.name + ', return the text cleaned up.\n' +
+      '"notes": speaker notes in ' + nl.name + ' for the presenter: what to say in 3 to 5 short sentences, ' +
+      'the one point to stress, and one question to ask the audience when it fits. Plain text, no markdown, no headings.\n' +
+      'Do not invent facts, numbers or names that are not on the slide or in the context.';
+  }
+
+  async function genSlide(i, provider, signal, overwrite) {
+    var s = state.deck.slides[i];
+    var needTr = overwrite || !(s.tr || '').trim();
+    var needNotes = overwrite || !(s.notes || '').trim();
+    if (!needTr && !needNotes) return;
+
+    var image = provider.images ? await slideImage(s.img, 1280) : null;
+    var prompt = promptFor(i, !!image);
+    var opts = { image: image, signal: signal };
+
+    var out;
+    try { out = await provider.json(prompt, opts); }
+    catch (e) {
+      // One retry on a rate limit; anything else is the caller's problem.
+      if (e && e.code === 'rate_limited') {
+        await new Promise(function (r) { setTimeout(r, 15000); });
+        out = await provider.json(prompt, opts);
+      } else throw e;
+    }
+
+    if (out && typeof out === 'object') {
+      if (needTr && typeof out.translation === 'string') s.tr = out.translation.trim();
+      if (needNotes && typeof out.notes === 'string') s.notes = out.notes.trim();
+    }
+  }
+
+  async function run(indices) {
+    var got = await PS.ai.resolve();
+    if (!got.ok) { PS.status(got.reason, true); return; }
+    var provider = got.provider;
+    var overwrite = $('overwrite').checked;
+
+    abort = new AbortController();
+    $('genAll').disabled = $('genOne').disabled = true;
+    $('stopGen').hidden = false;
+
+    var done = 0, failed = 0, stopped = false;
+    for (var k = 0; k < indices.length; k++) {
+      if (abort.signal.aborted) break;
+      var i = indices[k];
+      state.deck.slides[i].state = 'busy';
+      PS.editor.renderStrip();
+      PS.status('جاري تجهيز سلايد ' + (i + 1) + ' (' + (k + 1) + ' من ' + indices.length + ') — ' + provider.label + '…');
+      try {
+        await genSlide(i, provider, abort.signal, overwrite);
+        state.deck.slides[i].state = ''; done++;
+      } catch (e) {
+        if (abort.signal.aborted) { state.deck.slides[i].state = ''; break; }
+        state.deck.slides[i].state = 'err'; failed++;
+        console.warn(e);
+        if (e && (e.code === 'not_granted' || e.code === 'bad_json' || e.code === 'unreachable' || /^http_/.test(e.code || ''))) {
+          PS.status('وقفت عند سلايد ' + (i + 1) + ': ' + ((e && e.message) || e), true);
+          stopped = true;
+          break;
+        }
+      }
+      $('bar').style.width = Math.round((k + 1) / indices.length * 100) + '%';
+      PS.editor.renderStrip();
+      if (i === state.cur) PS.editor.renderEditor();
+    }
+
+    PS.store.scheduleSave();
+    $('genAll').disabled = $('genOne').disabled = false;
+    $('stopGen').hidden = true;
+    if (!stopped) {
+      PS.status(abort.signal.aborted
+        ? 'اتوقف. اتجهز ' + done + ' سلايد.'
+        : 'خلص: اتجهز ' + done + ' سلايد' + (failed ? '، و' + failed + ' فيهم خطأ (دوس "توليد لهذه السلايد" عليهم).' : '.'),
+        failed > 0);
+    }
+    abort = null;
+  }
+
+  function wire() {
+    $('genAll').onclick = function () {
+      $('bar').style.width = '0';
+      run(state.deck.slides.map(function (_, i) { return i; }));
+    };
+    $('genOne').onclick = function () { $('bar').style.width = '0'; run([state.cur]); };
+    $('stopGen').onclick = function () { if (abort) abort.abort(); };
+  }
+
+  return { run: run, wire: wire, running: function () { return !!abort; } };
+})();
+
+/* ===== js/presenter.js ===== */
+// Two screens, one deck: the presenter console on the laptop and the audience screen on the projector.
+// Notes and translation never leave the console.
+PS.presenter = (function () {
+  var $ = PS.$, state = PS.state;
+
+  // ---------- transport ----------
+  // BroadcastChannel pairs two tabs of the same origin, which is what the artifact can do
+  // (window.open is blocked there). A page on an opaque origin — file://, data:, a sandboxed
+  // frame — has no origin to pair on, so there we open the audience window ourselves and talk
+  // to it with postMessage instead.
+  var opaqueOrigin = !location.origin || location.origin === 'null';
+  var bc = null, useBc = false;
+  try {
+    if (window.BroadcastChannel && !opaqueOrigin) {
+      bc = new BroadcastChannel('presenter-studio');
+      useBc = true;
+    }
+  } catch (e) { bc = null; useBc = false; }
+
+  var audWin = null;      // the audience window, when we opened it ourselves
+  var onMsg = null;
+
+  function send(m) {
+    if (useBc) { try { bc.postMessage(m); } catch (e) {} return; }
+    var target = PS.isAudience ? window.opener : audWin;
+    if (target && !target.closed) { try { target.postMessage({ __ps: m }, '*'); } catch (e) {} }
+  }
+
+  function listen(fn) {
+    onMsg = fn;
+    if (useBc && bc) { bc.onmessage = function (e) { fn(e.data || {}); }; return; }
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (d && d.__ps) {
+        if (!PS.isAudience && e.source && e.source !== audWin) audWin = e.source;
+        fn(d.__ps);
+      }
+    });
+  }
+
+  function canLink() { return useBc || !PS.isArtifact; }
+
+  // ---------- shared drawing ----------
+  function linksHtml(s) {
+    return (s.links || []).map(function (l) {
+      return '<a class="lk" href="#" data-to="' + l.to + '" aria-label="روح لسلايد ' + l.to + '" style="left:' +
+        (l.x * 100) + '%;top:' + (l.y * 100) + '%;width:' + (l.w * 100) + '%;height:' + (l.h * 100) + '%"></a>';
+    }).join('');
+  }
+
+  function deckMessage() {
+    return {
+      t: 'deck', w: state.deck.width, h: state.deck.height, n: state.cur + 1,
+      slides: state.deck.slides.map(function (s) { return { img: s.img, links: s.links || [] }; })
+    };
+  }
+
+  // ---------- presenter console ----------
+  var on = false, t0 = 0, lastHeard = 0, tick = null;
+
+  function render() {
+    var s = state.deck.slides[state.cur], nx = state.deck.slides[state.cur + 1];
+    $('presTitle').textContent = $('deckTitle').value || state.deck.title || '';
+    $('presCount').textContent = (state.cur + 1) + ' / ' + state.deck.slides.length;
+    $('presCur').innerHTML = '<img alt="سلايد ' + (state.cur + 1) + '" src="' + s.img + '">' + linksHtml(s);
+    $('presNextImg').src = nx ? nx.img : '';
+    $('presNextImg').style.visibility = nx ? 'visible' : 'hidden';
+    $('presNextEnd').style.display = nx ? 'none' : 'flex';
+    $('presTr').dir = PS.langOf('trLang').dir;
+    $('presNotes').dir = PS.langOf('notesLang').dir;
+    $('presTrText').textContent = (s.tr || '').trim() || '—';
+    $('presNotesText').textContent = (s.notes || '').trim() || '—';
+    send({ t: 'go', n: state.cur + 1 });
+  }
+
+  function go(i) {
+    state.cur = Math.max(0, Math.min(state.deck.slides.length - 1, i));
+    render();
+  }
+
+  function start() {
+    if (!state.deck.slides.length) return;
+    on = true;
+    $('pres').hidden = false;
+    t0 = Date.now();
+    $('openAud').href = PS.selfUrl() + '#audience';
+    render();
+    send(deckMessage());
+    clearInterval(tick);
+    tick = setInterval(function () {
+      var sec = Math.floor((Date.now() - t0) / 1000);
+      $('presTimer').textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+      var ok = Date.now() - lastHeard < 5000;
+      $('conn').textContent = ok ? 'شاشة العرض: متصلة' : 'شاشة العرض: مش متصلة';
+      $('conn').classList.toggle('ok', ok);
+    }, 1000);
+    if (!canLink()) {
+      $('presHelp').innerHTML = 'المتصفح ده مش بيسمح بربط شاشة العرض. استخدم "تحميل ملف العرض" وشغّل وضع العرض من الملف.';
+    }
+  }
+
+  function stop() {
+    on = false;
+    $('pres').hidden = true;
+    clearInterval(tick);
+    send({ t: 'end' });
+    PS.editor.select(state.cur);
+  }
+
+  // Outside the artifact we can open the audience window ourselves, which also lets us try to
+  // put it on the second display instead of asking the user to drag it there.
+  function openAudience(href) {
+    audWin = window.open(href, 'ps-audience');
+    if (!audWin) return false;
+    if (window.getScreenDetails) {
+      window.getScreenDetails().then(function (d) {
+        var other = d.screens.filter(function (s) { return s !== d.currentScreen; })[0];
+        if (other) try { audWin.moveTo(other.availLeft, other.availTop); audWin.resizeTo(other.availWidth, other.availHeight); } catch (e) {}
+      }).catch(function () {});
+    }
+    return true;
+  }
+
+  function wireConsole() {
+    $('presentBtn').onclick = start;
+    $('presExit').onclick = stop;
+    $('presPrev').onclick = function () { go(state.cur - 1); };
+    $('presNext').onclick = function () { go(state.cur + 1); };
+    $('presTimer').onclick = function () { t0 = Date.now(); };
+    $('presCur').addEventListener('click', function (e) {
+      var a = e.target.closest('a.lk');
+      if (a) { e.preventDefault(); go(+a.dataset.to - 1); }
+    });
+    $('openAud').addEventListener('click', function (e) {
+      if (PS.isArtifact) return;              // the artifact can only follow the link in a new tab
+      e.preventDefault();
+      if (openAudience(this.href)) send(deckMessage());
+    });
+
+    document.addEventListener('keydown', function (e) {
+      if (!on || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(state.cur + 1); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); go(state.cur - 1); }
+      else if (e.key === 'Home') go(0);
+      else if (e.key === 'End') go(state.deck.slides.length - 1);
+      else if (e.key === 'Escape') stop();
+      else if ((e.key === 'a' || e.key === 'A') && parseInt($('agendaNo').value, 10)) go(parseInt($('agendaNo').value, 10) - 1);
+    });
+
+    listen(function (m) {
+      if (m.t === 'here') lastHeard = Date.now();
+      if (!on) return;
+      if (m.t === 'hello') { lastHeard = Date.now(); send(deckMessage()); }
+      if (m.t === 'nav') go(m.n - 1);
+    });
+  }
+
+  // ---------- audience screen ----------
+  function audienceMode() {
+    $('app').hidden = true;
+    $('aud').hidden = false;
+    var A = { slides: [], w: 1920, h: 1080, n: 1 };
+
+    function fit() {
+      var s = Math.min(innerWidth / A.w, innerHeight / A.h);
+      $('audStage').style.width = (A.w * s) + 'px';
+      $('audStage').style.height = (A.h * s) + 'px';
+    }
+    function show() {
+      var s = A.slides[A.n - 1];
+      if (!s) return;
+      $('audWait').hidden = true;
+      $('audStage').innerHTML = '<img alt="" src="' + s.img + '">' + linksHtml(s);
+      fit();
+    }
+    function full() {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else document.documentElement.requestFullscreen().catch(function () {});
+    }
+
+    if (!useBc && !window.opener) {
+      $('audWait').querySelector('span').textContent =
+        'افتح الشاشة دي من زرار "افتح شاشة العرض" جوه Presenter Studio، مش من لينك مباشر.';
+      return;
+    }
+
+    listen(function (m) {
+      if (m.t === 'deck') { A = { slides: m.slides, w: m.w, h: m.h, n: m.n }; show(); }
+      if (m.t === 'go') { A.n = m.n; show(); }
+      if (m.t === 'end') { $('audStage').innerHTML = ''; $('audWait').hidden = false; }
+    });
+
+    send({ t: 'hello' });
+    setInterval(function () { send({ t: 'here' }); }, 2000);
+
+    $('audStage').addEventListener('click', function (e) {
+      var a = e.target.closest('a.lk');
+      if (a) { e.preventDefault(); send({ t: 'nav', n: +a.dataset.to }); }
+    });
+    document.addEventListener('dblclick', full);
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'f' || e.key === 'F') full();
+      else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); send({ t: 'nav', n: A.n + 1 }); }
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); send({ t: 'nav', n: A.n - 1 }); }
+    });
+    addEventListener('resize', fit);
+    setTimeout(function () { $('audHint').classList.add('fade'); }, 6000);
+  }
+
+  return { wireConsole: wireConsole, audienceMode: audienceMode, linksHtml: linksHtml };
+})();
+
+/* ===== js/main.js ===== */
+// Boot: audience tab, or the workbench — the last deck you had open, or the demo deck if
+// nothing has been uploaded yet.
+(function () {
+  if (PS.isAudience) { PS.presenter.audienceMode(); return; }
+
+  PS.editor.wire();
+  PS.library.wire();
+  PS.generate.wire();
+  PS.exporter.wire();
+  PS.presenter.wireConsole();
+  PS.settings.wire();
+
+  PS.library.showExample();
+  PS.library.restoreLast();
+})();
+
+</script>
+</body>
+</html>
