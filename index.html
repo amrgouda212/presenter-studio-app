@@ -896,7 +896,6 @@ header .progress { position: absolute; left: 18px; right: 18px; bottom: -1px; he
         <label for="setOaPreset">الموديل بيشتغل فين</label>
         <select id="setOaPreset">
           <option value="nvidia">Kimi K3.1 Pro على NVIDIA — الأقوى، مجاني بحساب مطوّر</option>
-          <option value="ollama">Ollama على جهازك — مجاني بالكامل ومن غير نت، أبطأ</option>
           <option value="groq">Groq — مجاني بحد يومي، سريع جدًا</option>
           <option value="openrouter">OpenRouter — الموديلات المجانية (:free)</option>
           <option value="custom">عنوان تاني متوافق مع OpenAI</option>
@@ -907,7 +906,7 @@ header .progress { position: absolute; left: 18px; right: 18px; bottom: -1px; he
         <input id="setOaUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/v1"></div>
       <div class="field" id="setOaModelField"><label for="setOaModel">اسم الموديل</label>
         <div class="inline">
-          <input id="setOaModel" type="text" list="setOaModels" autocomplete="off" spellcheck="false" dir="ltr" placeholder="gemma4:12b">
+          <input id="setOaModel" type="text" list="setOaModels" autocomplete="off" spellcheck="false" dir="ltr" placeholder="moonshotai/kimi-k3.1-pro">
           <button class="btn" id="setOaList" type="button">اعرض الموديلات</button>
         </div>
         <datalist id="setOaModels"></datalist></div>
@@ -1026,8 +1025,8 @@ var PS = (function () {
     apiKey: '',                 // Anthropic API key, used by the 'key' provider
     model: 'claude-opus-5-5',
     proxyUrl: '',               // an endpoint that holds the key server-side (e.g. a Supabase Edge Function)
-    oaPreset: 'nvidia',         // which preset filled the 'openai' fields: nvidia | ollama | groq | openrouter | custom
-    oaUrl: '',                  // OpenAI-compatible base URL; empty with 'ollama' means "find it on this machine"
+    oaPreset: 'nvidia',         // which preset filled the 'openai' fields: nvidia | groq | openrouter | custom
+    oaUrl: '',                  // OpenAI-compatible base URL
     oaModel: '',
     oaKey: ''                   // key for a hosted free tier; stays in this browser
   };
@@ -1039,6 +1038,8 @@ var PS = (function () {
     try {
       var raw = localStorage.getItem(CFG_KEY);
       if (raw) { var o = JSON.parse(raw); for (var j in CFG_DEFAULTS) if (typeof o[j] === typeof CFG_DEFAULTS[j]) cfgCache[j] = o[j]; }
+      // Ollama on this machine was dropped; settings saved for it fall back to the default preset.
+      if (cfgCache.oaPreset === 'ollama' || /:11434(\/|$)/.test(cfgCache.oaUrl)) { cfgCache.oaPreset = CFG_DEFAULTS.oaPreset; cfgCache.oaUrl = ''; cfgCache.oaModel = ''; }
     } catch (e) {}
     return cfgCache;
   }
@@ -1062,7 +1063,7 @@ var PS = (function () {
 //   runtime — window.claude inside a claude.ai artifact (no key, no network call from us)
 //   key     — Anthropic API straight from the browser with the user's own key
 //   proxy   — an endpoint that keeps the key server-side (e.g. a Supabase Edge Function)
-//   openai  — any OpenAI-compatible endpoint: Ollama on this machine, or a free hosted tier
+//   openai  — any OpenAI-compatible endpoint: Kimi on NVIDIA's free tier, or another hosted one
 // Everything above this layer just calls PS.ai.json(prompt, { image, signal }).
 PS.ai = (function () {
   var API = 'https://api.anthropic.com/v1/messages';
@@ -1187,13 +1188,9 @@ PS.ai = (function () {
     };
   }
 
-  // Any OpenAI-compatible service: Ollama on this machine (open source, free, nothing leaves
-  // the laptop), or a free hosted tier such as Groq or OpenRouter. Ollama gets its native API
-  // so the context window can be widened and "thinking" turned off — both matter on a CPU.
-  var OLLAMA = 'http://127.0.0.1:11434';
-  function isOllama(url) { return /:11434(\/|$)/.test(url || ''); }
+  // Any OpenAI-compatible service: Kimi on NVIDIA's free tier (through the local bridge's relay),
+  // Groq, OpenRouter, or a URL of your own.
   function oaLabel(url) {
-    if (isOllama(url)) return 'Ollama على جهازك';
     if (/relay\/nvidia|nvidia\.com/.test(url)) return 'NVIDIA';
     if (/groq\.com/.test(url)) return 'Groq';
     if (/openrouter\.ai/.test(url)) return 'OpenRouter';
@@ -1205,7 +1202,6 @@ PS.ai = (function () {
     try { return await fetch(url, init); }
     catch (e) {
       if (e && e.name === 'AbortError') throw e;
-      if (isOllama(base)) throw err('unreachable', 'مش لاقي Ollama شغال على الجهاز. افتح برنامج Ollama وجرّب تاني.');
       if (/\/relay\//.test(base)) throw err('unreachable', 'السيرفر المحلي مش شغال. افتح ترمنال في فولدر المشروع واكتب: node server/bridge.mjs');
       throw err('unreachable', 'مقدرتش أوصل لـ ' + (function () { try { return new URL(base).host; } catch (x) { return base; } })() + '.');
     }
@@ -1213,25 +1209,11 @@ PS.ai = (function () {
 
   function openaiProvider(base, model, key) {
     base = String(base).replace(/\/+$/, '');
-    var ollama = isOllama(base);
     // What the endpoint turned out to accept; learned on the first refusal and kept.
-    var accepts = { images: true, jsonMode: true, think: true };
+    var accepts = { images: true, jsonMode: true };
 
     async function call(prompt, image, signal) {
       var text = prompt + JSON_RULE, r;
-      if (ollama) {
-        var msg = { role: 'user', content: text };
-        if (image) msg.images = [await toBase64(image)];
-        var ob = { model: model, messages: [msg], stream: false, keep_alive: '30m', options: { num_ctx: 8192, temperature: 0.3 } };
-        if (accepts.jsonMode) ob.format = 'json';
-        if (accepts.think) ob.think = false;
-        r = await reach(base.replace(/\/v1$/, '') + '/api/chat', {
-          method: 'POST', signal: signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify(ob)
-        }, base);
-        if (!r.ok) throw await httpError(r);
-        var od = await r.json();
-        return parseJson(od && od.message && od.message.content);
-      }
       var content = [{ type: 'text', text: text }];
       if (image) content.push({ type: 'image_url', image_url: { url: 'data:' + (image.type || 'image/jpeg') + ';base64,' + await toBase64(image) } });
       var headers = { 'content-type': 'application/json' };
@@ -1250,7 +1232,6 @@ PS.ai = (function () {
       kind: 'openai',
       label: oaLabel(base) + ' (' + model + ')',
       images: true,
-      local: ollama,
       json: async function (prompt, opts) {
         // A 4xx usually means one optional part was refused: drop the most optional part
         // still in play and try again, so a text-only model still gets the slide's text.
@@ -1260,8 +1241,7 @@ PS.ai = (function () {
           catch (e) {
             var c = (e && e.code) || '';
             if (tries > 3 || !/^http_4/.test(c)) throw e;
-            if (ollama && accepts.think && /think/i.test(e.message)) accepts.think = false;
-            else if (accepts.jsonMode) accepts.jsonMode = false;
+            if (accepts.jsonMode) accepts.jsonMode = false;
             else if (img) { accepts.images = false; p.images = false; }
             else throw e;
           }
@@ -1271,33 +1251,9 @@ PS.ai = (function () {
     return p;
   }
 
-  // Auto mode looks for Ollama on this machine and picks a model that can read images.
-  var ollamaModel = null;
-  async function findOllama() {
-    if (PS.isArtifact) return null;
-    if (ollamaModel) return ollamaModel;
-    try {
-      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 1500);
-      var d = await (await fetch(OLLAMA + '/api/tags', { signal: ctl.signal })).json();
-      clearTimeout(t);
-      ollamaModel = pickModel((d.models || []).map(function (m) { return m.name; }));
-      return ollamaModel;
-    } catch (e) { return null; }
-  }
-  function pickModel(names) {
-    var vision = /vl|vision|gemma[34]|llava|minicpm-v|mistral-small3|granite.*vision|llama4/i;
-    for (var i = 0; i < names.length; i++) if (vision.test(names[i]) && !/embed/i.test(names[i])) return names[i];
-    for (var j = 0; j < names.length; j++) if (!/embed/i.test(names[j])) return names[j];
-    return null;
-  }
-
   // The models an endpoint offers, for the settings dropdown.
   async function listModels(base, key) {
     base = String(base || '').replace(/\/+$/, '');
-    if (isOllama(base)) {
-      var d = await (await reach(base.replace(/\/v1$/, '') + '/api/tags', {}, base)).json();
-      return (d.models || []).map(function (m) { return m.name; });
-    }
     var r = await reach(base + '/models', { headers: key ? { authorization: 'Bearer ' + key } : {} }, base);
     if (!r.ok) throw await httpError(r);
     var j = await r.json();
@@ -1343,15 +1299,12 @@ PS.ai = (function () {
         // NVIDIA answers a malformed key with a JWT parsing error nobody can act on; say it plainly.
         if (want === 'openai') return { ok: false, reason: 'ده مش شكل مفتاح NVIDIA. المفتاح الصح بيبدأ بـ nvapi- وطوله حوالي 70 حرف: انسخه كله من زرار Generate API Key.' };
       } else if (c.oaUrl && c.oaModel) return { ok: true, provider: openaiProvider(c.oaUrl, c.oaModel, c.oaKey) };
-      if (want === 'openai' && c.oaUrl && !isOllama(c.oaUrl)) return { ok: false, reason: 'اكتب اسم الموديل في الإعدادات.' };
-      var m = await findOllama();
-      if (m) return { ok: true, provider: openaiProvider(OLLAMA, m, '') };
-      if (want === 'openai') return { ok: false, reason: 'مش لاقي Ollama شغال على الجهاز، أو مفيش عليه موديل. افتح Ollama، ولو مفيش موديل اكتب في ترمنال: ollama pull gemma4:12b' };
+      if (want === 'openai') return { ok: false, reason: c.oaUrl ? 'اكتب اسم الموديل في الإعدادات.' : 'اختار الموديل من الإعدادات.' };
     }
-    return { ok: false, reason: 'التوليد محتاج إعداد: شغّل Ollama على جهازك (مجاني)، أو حطّ مفتاح أو لينك سيرفر من زرار الإعدادات.' };
+    return { ok: false, reason: 'التوليد محتاج إعداد: من زرار الإعدادات اختار Kimi المجاني على NVIDIA، أو حطّ مفتاح أو لينك سيرفر.' };
   }
 
-  return { resolve: resolve, parseJson: parseJson, listModels: listModels, isOllama: isOllama, OLLAMA: OLLAMA };
+  return { resolve: resolve, parseJson: parseJson, listModels: listModels };
 })();
 
 /* ===== js/settings.js ===== */
@@ -1363,11 +1316,8 @@ PS.settings = (function () {
   // Default address of server/bridge.mjs, the local relay that runs on the Claude Code CLI.
   var LOCAL_BRIDGE = 'http://127.0.0.1:8899/generate';
 
-  // Free and open models, ready to go. Picked from GitHub's most-starred open-source runtimes
-  // and the free tiers that serve open-weight models with image input.
+  // Free hosted tiers that serve open-weight models with image input, ready to go.
   var PRESETS = {
-    ollama: { url: 'http://127.0.0.1:11434', model: '',
-      hint: 'Ollama برنامج مفتوح المصدر (MIT) بيشغّل الموديل على جهازك: مجاني، من غير نت، ومحدش بيشوف سلايداتك. لو مفيش موديل، اكتب في ترمنال: <code>ollama pull gemma4:12b</code>' },
     nvidia: { url: 'http://127.0.0.1:8899/relay/nvidia/v1', model: 'moonshotai/kimi-k3.1-pro',
       hint: 'Kimi K3.1 Pro من Moonshot (2.8 تريليون باراميتر، بيقرا الصور) على سيرفرات NVIDIA — مجاني لحساب المطوّرين، بحد طلبات. NVIDIA مش بتسمح للمتصفح يكلمها مباشرة، فلازم السيرفر المحلي يبقى شغال: افتح ترمنال في فولدر المشروع واكتب <code>node server/bridge.mjs</code>',
       keyHint: 'اعمل حساب مجاني على <a href="https://build.nvidia.com" target="_blank" rel="noopener">build.nvidia.com</a>، افتح صفحة أي موديل ودوس "Get API Key". المفتاح بيبدأ بـ <code>nvapi-</code> وبيتحفظ في المتصفح ده بس.' },
@@ -1388,10 +1338,10 @@ PS.settings = (function () {
     var pre = $('setOaPreset').value, def = PRESETS[pre] || PRESETS.custom;
     $('setOaField').hidden = $('setOaModelField').hidden = !oa;
     $('setOaUrlField').hidden = !oa || pre !== 'custom';
-    $('setOaKeyField').hidden = !oa || pre === 'ollama';
+    $('setOaKeyField').hidden = !oa;
     $('setOaHint').innerHTML = def.hint || '';
     $('setOaKeyHint').innerHTML = def.keyHint || '';
-    $('setOaModel').placeholder = pre === 'ollama' ? 'فاضي = يختار لوحده موديل بيقرا صور' : (def.model || 'اسم الموديل');
+    $('setOaModel').placeholder = def.model || 'اسم الموديل';
   }
 
   // Switching preset fills in its address and default model, unless you'd typed your own.
@@ -1483,8 +1433,7 @@ PS.settings = (function () {
         return;
       }
     }
-    el.textContent = 'التوليد شغال عن طريق: ' + got.provider.label + (got.provider.images ? ' — وبيشوف صور السلايدات.' : ' — بالنص بس.') +
-      (got.provider.local ? ' على الجهاز ده بياخد حوالي دقيقة في السلايد، وأول مرة أبطأ شوية.' : '');
+    el.textContent = 'التوليد شغال عن طريق: ' + got.provider.label + (got.provider.images ? ' — وبيشوف صور السلايدات.' : ' — بالنص بس.');
     el.className = 'aiState ok';
   }
 
@@ -1510,8 +1459,7 @@ PS.settings = (function () {
       var h = await probeHealth(PS.cfg().proxyUrl);
       if (h && !h.ok) { refreshState(h.error || 'السيرفر شغال بس مش جاهز.', 'warn'); return; }
     }
-    refreshState(got.provider.local ? 'بجرّب الموديل على جهازك… أول مرة ممكن تاخد دقيقة لحد ما يتحمّل.'
-      : got.provider.kind === 'proxy' ? 'بجرّب التوليد… (بياخد شوية ثواني)' : 'بجرّب الاتصال…');
+    refreshState(got.provider.kind === 'proxy' ? 'بجرّب التوليد… (بياخد شوية ثواني)' : 'بجرّب الاتصال…');
     $('setTest').disabled = true;
     try {
       var out = await got.provider.json('Reply with this exact JSON: {"ok": true}', {});
